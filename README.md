@@ -111,4 +111,4 @@ Better MTX is vetted by thee **MIT License**, for its full print, see `LICENSE`.
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
 libsbc: Apache-2.0 (modified). See `release/LICENSES.txt`.
 
-MTX Mototrax's copyright is reserved to Activision and its concerned entities, this project is a fan-made initiative that respects its terms and limitations.
+MTX Mototrax's copyright is reserved to Activision and its concerned entities, this project is a fan-made initiative that respects its terms and limitations, and is in no way affiliated to any of the aforementioned entities.
