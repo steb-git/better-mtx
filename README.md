@@ -66,8 +66,8 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 </ul>
 <table>
 <tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
-<tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="400" alt="Better MTX with an Xbox controller: A accept"></td></tr>
-<tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="400" alt="Better MTX with a PlayStation controller: Circle back, Cross accept"></td></tr>
+<tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): B back, A play, right stick rotate"></td></tr>
+<tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): Circle back, Cross play, L2/R2 rotate"></td></tr>
 </table>
 </td></tr>
 
