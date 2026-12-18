@@ -18,17 +18,91 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 
 ## Features
 
-| Area | What it does |
-|---|---|
-| Controllers | SDL3 input for Xbox, DualShock 4, DualSense, Switch Pro and generic pads; RT gas / LT brake layout (or original Xbox / PS2 layouts); d-pad and sticks in menus; pause with a warning when the controller disconnects |
-| Button icons | Console glyphs instead of key names: PlayStation when a Sony pad is present, Xbox for everything else; correct accept/back and gas prompts |
-| Vibration | Per controller: Xbox One/Series impulse triggers (RT engine buzz, LT brake grind, ground and landing feedback); no-trigger pads get it on the big motor; DualShock 4 light engine buzz; DualSense adaptive triggers |
-| Terrain | Hook on the bike physics probe gives speed, air, per-wheel surface, suspension bumps, slides and landing impacts for the haptics |
-| DualShock 4 | Lightbar (default yellow, bike maker colour), Bluetooth speaker for announcer / menu sounds / engine |
-| Display | Windowed / borderless / fullscreen; menus, HUD and text kept 4:3 on wide screens; Game and UI brightness sliders |
-| In-game settings | Options > Better MTX pages for every setting, saved straight away; pause menu Help |
-| Discord | Rich presence: mode, track and what you are doing |
-| Game files | 4 GB (Large Address Aware) MTX.exe; brighter menu palette; menu additions in qb.pre |
+<!-- To add a screenshot: upload it in a GitHub edit box (drag and drop), then replace the SCREENSHOT
+     comment in that row with: <br><img width="480" alt="description" src="https://github.com/user-attachments/assets/..." /> -->
+
+<table>
+<tr><th>Area</th><th>What it does</th></tr>
+
+<tr><td><b>Controllers</b></td><td>
+<ul>
+<li>SDL3 input for Xbox, DualShock 4, DualSense, Switch Pro and generic pads</li>
+<li>RT gas / LT brake layout, or the original Xbox / PS2 layouts</li>
+<li>D-pad and sticks work in menus</li>
+<li>Pauses with a warning when the controller disconnects</li>
+</ul>
+<!-- SCREENSHOT: the "controller disconnected" warning, or the Controls page in Options > Better MTX -->
+</td></tr>
+
+<tr><td><b>Button icons</b></td><td>
+<ul>
+<li>Console button glyphs instead of keyboard key names</li>
+<li>PlayStation icons when a Sony controller is connected, Xbox icons for everything else</li>
+<li>Correct accept / back and gas prompts</li>
+</ul>
+<!-- SCREENSHOT: an in-game prompt with button icons (e.g. a menu footer or a tutorial line), PlayStation and Xbox side by side -->
+</td></tr>
+
+<tr><td><b>Vibration</b></td><td>
+<ul>
+<li>Set up per controller kind</li>
+<li>Xbox One / Series impulse triggers: engine buzz in RT, brake grind in LT, ground and landing feedback</li>
+<li>Controllers without trigger motors: the same feedback on the big motor</li>
+<li>DualShock 4: light engine buzz</li>
+<li>DualSense: adaptive trigger resistance and vibration</li>
+</ul>
+<!-- SCREENSHOT: the Vibration page in Options > Better MTX -->
+</td></tr>
+
+<tr><td><b>Terrain</b></td><td>
+<ul>
+<li>Reads the bike's physics every frame: speed, air time, surface under each wheel</li>
+<li>Suspension bumps, slides and landing impacts drive the vibration</li>
+</ul>
+</td></tr>
+
+<tr><td><b>DualShock 4</b></td><td>
+<ul>
+<li>Lightbar: yellow by default, or your bike maker's colour</li>
+<li>Bluetooth speaker: announcer, menu sounds and engine</li>
+</ul>
+<!-- SCREENSHOT: a photo of the controller's lightbar in the bike maker's colour, or the DualShock 4 settings page -->
+</td></tr>
+
+<tr><td><b>Display</b></td><td>
+<ul>
+<li>Windowed, borderless or fullscreen</li>
+<li>Menus, HUD and text keep their 4:3 shape on wide screens</li>
+<li>Game and UI brightness sliders</li>
+</ul>
+<!-- SCREENSHOT: a menu on a wide screen, stretched (original) next to 4:3 (Better MTX) -->
+<!-- SCREENSHOT: Display Options with the Game / UI Brightness sliders -->
+</td></tr>
+
+<tr><td><b>In-game settings</b></td><td>
+<ul>
+<li>Options &gt; Better MTX: a page for every setting, saved straight away</li>
+<li>Help in the pause menu</li>
+</ul>
+<!-- SCREENSHOT: the Options > Better MTX page -->
+</td></tr>
+
+<tr><td><b>Discord</b></td><td>
+<ul>
+<li>Rich presence on your profile: game mode, track and what you are doing</li>
+</ul>
+<!-- SCREENSHOT: your Discord profile card showing the game status -->
+</td></tr>
+
+<tr><td><b>Game files</b></td><td>
+<ul>
+<li>4 GB (Large Address Aware) MTX.exe</li>
+<li>Brighter menu colours</li>
+<li>Menu additions in qb.pre</li>
+<li>Every change is checked byte for byte and can be undone by the uninstaller</li>
+</ul>
+</td></tr>
+</table>
 
 ## Layout
 
