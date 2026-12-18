@@ -18,7 +18,7 @@ W, H = 1800, 1076
 YELLOW = (255, 226, 0)
 ORANGE = (232, 104, 30)
 WHITE = (245, 245, 245)
-GREY = (196, 196, 196)
+GREY = (226, 226, 226)
 EDGE = (176, 176, 176)
 DARK = (22, 22, 24)
 
@@ -206,6 +206,35 @@ for y in range(0, H * S, 4 * S):
     d.rectangle([0, y, W * S, y + S], fill=(0, 0, 0, 40))
 
 
+def stripe_texture(lo, hi, period=10):
+    """The ramped stripes inside the game's menu boxes: dark, rising to a light line, every ~10 px."""
+    p = period * S
+    col = Image.new('RGB', (1, p))
+    for t in range(p):
+        tri = 1 - abs(2 * t / p - 1)
+        v = int(lo + (hi - lo) * tri ** 2)
+        col.putpixel((0, t), (v, v, v + 2))
+    return col.resize((W * S, p)).crop((0, 0, W * S, p))
+
+
+BOX_STRIPES = stripe_texture(16, 84)      # value boxes, as sampled from the Display page
+PANEL_STRIPES = stripe_texture(12, 50)    # the big boxes: same look, a little quieter
+
+
+def striped(pts, texture, alpha):
+    """Fill a polygon with see-through stripes (lined up across the whole picture, like the game's)."""
+    box = sc(pts)
+    xs, ys = [p[0] for p in box], [p[1] for p in box]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs) + 1, max(ys) + 1
+    mask = Image.new('L', (x1 - x0, y1 - y0))
+    ImageDraw.Draw(mask).polygon([(x - x0, y - y0) for x, y in box], fill=alpha)
+    tile = Image.new('RGB', (x1 - x0, y1 - y0))
+    p = texture.height
+    for ty in range(-(y0 % p), y1 - y0, p):
+        tile.paste(texture.crop((x0, 0, x1, p)), (0, ty))
+    canvas.paste(tile, (x0, y0), mask)
+
+
 def hexagon(cx, cy, r, fill=(205, 205, 205)):
     for rr, col in ((r, (0, 0, 0, 200)), (r - 3, fill)):
         d.polygon(sc([(cx + rr * math.cos(math.radians(a)), cy + rr * math.sin(math.radians(a)))
@@ -217,9 +246,7 @@ def hexagon(cx, cy, r, fill=(205, 205, 205)):
 def panel(x0, y0, x1, y1, cut=34, title=None, num=None):
     """Trick Book style box: cut corners, striped dark fill, grey bevel, orange tabs."""
     pts = [(x0, y0), (x1 - cut, y0), (x1, y0 + cut), (x1, y1), (x0 + cut, y1), (x0, y1 - cut)]
-    d.polygon(sc(pts), fill=(18, 18, 20, 205))
-    for y in range(int(y0 * S), int(y1 * S), 4 * S):
-        d.line([x0 * S, y, x1 * S, y], fill=(255, 255, 255, 9), width=S)
+    striped(pts, PANEL_STRIPES, 215)
     d.line(sc(pts + [pts[0]]), fill=EDGE + (255,), width=4 * S, joint='curve')
     d.line(sc([(x0 + 4, y0 + 4), (x1 - cut - 2, y0 + 4)]), fill=(90, 90, 90, 255), width=2 * S)
     d.rectangle(sc([x0 + 14, y0 - 3, x0 + 70, y0 + 3]), fill=ORANGE)
@@ -236,8 +263,10 @@ def panel(x0, y0, x1, y1, cut=34, title=None, num=None):
 def chip(x, y, text, hot=False, h=46, slant=12, size=30):
     w = width(text, MAIN, size) + 40
     pts = [(x + slant, y), (x + w + slant, y), (x + w, y + h), (x, y + h)]
-    d.polygon(sc(pts), fill=(52, 46, 10, 240) if hot else (28, 28, 30, 235))
-    d.line(sc(pts + [pts[0]]), fill=(YELLOW if hot else EDGE) + (255,), width=3 * S)
+    striped(pts, BOX_STRIPES, 225)
+    d.line(sc(pts + [pts[0]]), fill=(YELLOW if hot else (205, 205, 205)) + (255,), width=3 * S)
+    d.line(sc([(x + slant + 10, y + 1), (x + slant + 46, y + 1)]), fill=ORANGE, width=3 * S)    # orange tabs
+    d.line(sc([(x + slant + 52, y + 1), (x + slant + 64, y + 1)]), fill=ORANGE, width=3 * S)
     put((x + slant / 2 + w / 2, y + h / 2 + 2), text, MAIN, size, tint=YELLOW if hot else None, anchor='m')
     return x + w + slant
 
