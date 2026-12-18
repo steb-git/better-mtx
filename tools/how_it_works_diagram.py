@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 FONTS, BG, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 S = 2                                  # supersampling
-W, H = 1800, 1180
+W, H = 1800, 1076
 
 YELLOW = (255, 226, 0)
 ORANGE = (232, 104, 30)
@@ -306,16 +306,6 @@ for name, items, sub in lanes:
     y += 112
     if name != 'MENUS':
         d.line(sc([(72, y - 16), (1728, y - 16)]), fill=(255, 255, 255, 28), width=S)
-
-# --- footer bar, like the game's button hints: what Better MTX is ---------------------------------------------------
-fy = 1080
-d.rectangle(sc([0, fy, W, H]), fill=(14, 14, 16, 230))
-for yy in range(int(fy * S), H * S, 4 * S):
-    d.line([0, yy, W * S, yy], fill=(255, 255, 255, 10), width=S)
-d.line(sc([(0, fy), (W, fy)]), fill=EDGE + (255,), width=3 * S)
-msg = 'Better MTX: modern controllers, console button icons, real vibration and a proper window for MTX Mototrax PC'
-mw = width(msg, SMALL, 36)
-put(((W - mw) / 2, fy + 30), msg, SMALL, 36, tint=WHITE)
 
 canvas.resize((W, H), Image.LANCZOS).convert('RGB').save(OUT, optimize=True)
 print(OUT)
