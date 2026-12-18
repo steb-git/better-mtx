@@ -279,7 +279,7 @@ flow(112, 338, ['qb.pre', 'menus, sliders, Better MTX page'], hot_last=False, si
 note(84, 396, 'originals kept as .mtxe-backup files, uninstall puts them back', size=29)
 
 # --- 2: every launch ---------------------------------------------------------------------------------------------
-panel(920, 140, 1760, 450, title='EVERY TIME YOU PLAY', num='2')
+panel(920, 140, 1760, 450, title='WHEN GAME EXECUTES', num='2')
 flow(952, 226, ['MTX.exe', 'winmm.dll', 'BetterMTX.asi'])
 note(952, 296, 'winmm.dll is the ASI loader: it loads the mod into the game.')
 note(952, 332, 'Settings come from BetterMTX.ini, the same file as')
