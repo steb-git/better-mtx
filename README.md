@@ -7,7 +7,7 @@
 > Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
 > 
 
-So what is it? Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 PC release) up to speed on today's PCs. Plug in just about any controller and you're good to go. You'll see the right buttons on screen, feel the bike through your hands, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
+Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC release by Aspyr) up to speed on today's PCs. Plug in just about any controller and you're good to go. You'll see the right buttons on screen, feel the bike through your hands, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
 
 You'll need your own copy of the game, since nothing from it is included here. The setup program works on the copy you already have, backs up everything it changes, and can put it all back whenever you like.
 
