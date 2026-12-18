@@ -104,44 +104,44 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 <tr><td><b>Vibration</b></td><td>
 <ul>
-<li>Tuned for each type of controller, so it feels right whatever you're holding</li>
-<li>On Xbox One and Series controllers, you feel the engine in RT, the brakes in LT, and every bump and landing right in the triggers</li>
-<li>Controllers without trigger motors get the same feedback through the main rumble</li>
+<li>Tuned separately for each type of controller</li>
+<li>Xbox One and Series controllers carry the engine through RT, the brakes through LT, and bumps and landings through both triggers</li>
+<li>Controllers without trigger motors get the same feedback through the main rumble motors</li>
 <li>The DualShock 4 adds a light engine buzz</li>
-<li>The DualSense's adaptive triggers push back and vibrate as you ride</li>
+<li>The DualSense's adaptive triggers add resistance and vibration while riding</li>
 </ul>
 <img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
 </td></tr>
 
 <tr><td><b>DualShock 4</b></td><td>
 <ul>
-<li>The lightbar glows yellow, or matches the colour of your bike's brand</li>
-<li>Over Bluetooth, the announcer, menu sounds and your engine play through the controller's speaker</li>
+<li>The lightbar glows yellow or matches the colour of the bike's brand</li>
+<li>Over Bluetooth, the announcer, menu sounds and engine play through the controller's speaker</li>
 </ul>
 <img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
 </td></tr>
 
 <tr><td><b>Feel the track</b></td><td>
 <ul>
-<li>The mod keeps an eye on your bike the whole time: how fast you're going, how long you're in the air, and what's under each wheel</li>
-<li>So bumps, slides and hard landings all come through your controller</li>
+<li>The mod follows the bike's speed, airtime and the surface under each wheel</li>
+<li>Bumps, slides and hard landings come through the controller as vibration</li>
 </ul>
 <img src="docs/images/terrain.jpg" width="480" alt="A wheelie on a dirt track">
 </td></tr>
 
 <tr><td><b>Discord</b></td><td>
 <ul>
-<li>Your friends can see what you're up to on Discord: the mode, the track, even your place and lap</li>
-<li>You can turn it off on the Display page</li>
+<li>Discord shows the current mode, track, race position and lap</li>
+<li>The status can be turned off on the Display page</li>
 </ul>
 <img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
 </td></tr>
 
 <tr><td><b>Under the hood</b></td><td>
 <ul>
-<li>A 4 GB memory patch, so the game is less likely to run out of memory and crash</li>
-<li>Brighter menu colours that are easier to read</li>
-<li>Every change is double-checked before it's made, and the uninstaller can undo all of it</li>
+<li>A 4 GB memory patch makes out-of-memory crashes less likely</li>
+<li>Brighter, more readable menu colours</li>
+<li>Every patch is verified before it is applied, and the uninstaller reverts all of them</li>
 </ul>
 </td></tr>
 </table>
