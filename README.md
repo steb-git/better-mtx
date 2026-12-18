@@ -6,122 +6,168 @@
 
 > Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
 > 
-A quality-of-life mod for **MTX Mototrax** (PC, 2004; Aspyr/Beenox port of the Neversoft THUG engine).
-It ships as an ASI plugin (`BetterMTX.asi`, loaded by Ultimate ASI Loader as `winmm.dll`), and a
-setup program that patches the player's own game files with byte-verified, reversible changes.
-No game files are included in this repository or in the release zip.
 
-Better MTX was called **MTX Enhanced** up to 1.2.0. Setup replaces an MTX Enhanced install and takes its
-settings over (`MTXEnhanced.ini` → `BetterMTX.ini`). 
+Better MTX gives **MTX Mototrax** (the 2004 PC version) the stuff it's been missing on modern PCs. Plug in pretty
+much any controller and it just works: proper button icons, vibration you can actually feel through the bike,
+a window mode that behaves, menus that don't stretch on wide screens, and a settings menu right in the game.
 
+You bring your own copy of the game. Nothing from the game is included here: the setup program patches *your*
+files, keeps backups, and can put everything back the way it was.
 
-Internal names keep the old `MTXE`/`mtxe` prefix (script functions, menu scripts, `*.mtxe-backup` files, the virtual pad GUIDs) so existing installs and
-backups keep working.
+Used to have **MTX Enhanced**? That's this mod's old name. Install Better MTX over it and it takes your settings
+along with it.
 
-Players: see [`release/README.txt`](release/README.txt), the instructions shipped in the zip.
+## How to install
 
-## Features
+**What you need:** MTX Mototrax for PC, installed, and about two minutes.
+
+1. **Close the game** if it's running.
+2. **Grab the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest)
+   (`BetterMTX-x.y.z.zip`).
+3. **Extract everything** into your MTX Mototrax folder, the one with `MTX.exe` in it.
+   If Windows asks about replacing files, go ahead and replace them.
+   Already using the widescreen fix or another ASI mod? You'll already have a `winmm.dll`. Keeping yours is
+   totally fine, since it's the same loader.
+4. **Double-click `BetterMTX-Setup.exe`.** It patches your copy of the game (4 GB memory patch, brighter menus,
+   brightness sliders, the Better MTX settings page) and keeps backups of everything it touches. It also tells you
+   where your settings file lives. If the game is in Program Files, Windows will ask for permission: click **Yes**.
+5. **Play!** Start `MTX.exe` like you always do. It opens in a window by default. You can switch to borderless or
+   fullscreen in **Options > Better MTX > Display**.
+
+**A couple of tips**
+
+- If you use **DS4Windows, DSX or Steam Input**, turn them off for this game. They hide your real controller, so
+  you'd lose the PlayStation icons, the lightbar, the speaker and the trigger vibration.
+- **Xbox impulse triggers** wake up after you press any button once, and they only run while the game window is
+  in front. That's a Windows thing.
+- Want the **controls at a glance**? Pause the game and pick **Help**.
+
+**Updating** (including from MTX Enhanced): just do the same steps again. Setup keeps your original backups and
+all of your settings. Coming from MTX Enhanced, it also removes the old `MTXEnhanced.asi` so the two never load
+together. You can delete the old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat` afterwards.
+
+**Uninstalling:** double-click `Uninstall Better MTX.bat` in the game folder. It puts `MTX.exe`, the game's scripts
+and your old controller settings back, and removes the mod. It leaves `winmm.dll` alone in case another mod needs it.
+
+**Something not right?** Open `BetterMTX.log` (it sits next to `BetterMTX.ini`) and attach it when you report the
+problem. There's more detail in the `README.txt` that comes in the zip.
+
+## What you get
 
 <table>
 <tr><th>Area</th><th>What it does</th></tr>
 
 <tr><td><b>Display</b></td><td>
 <ul>
-<li>Windowed, borderless or fullscreen</li>
-<li>Menus, HUD and text keep their 4:3 shape on wide screens</li>
-<li>Game and UI brightness sliders</li>
+<li>Play in a window, borderless, or the original fullscreen: your call</li>
+<li>On a wide screen, menus, HUD and text keep their proper 4:3 shape instead of getting stretched</li>
+<li>Separate brightness sliders for the game world and for the menus and HUD</li>
 </ul>
 <table>
-<tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Original: stretched</sub></td>
-<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>Better MTX: kept 4:3</sub></td></tr>
+<tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Before: everything stretched</sub></td>
+<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>After: back to its real shape</sub></td></tr>
 </table>
 <img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
-<sub>Racing on a wide screen: the HUD keeps its shape, in the corners</sub><br><br>
+<sub>Mid-race on a wide screen: the HUD keeps its shape and sits in the corners</sub><br><br>
 <img src="docs/images/display-options.jpg" width="480" alt="Display page: window mode, button icons, stretch UI, brightness, Discord status"><br>
 <sub>The Display page</sub>
 </td></tr>
 
-<tr><td><b>In-game settings</b></td><td>
+<tr><td><b>Settings in the game</b></td><td>
 <ul>
-<li>Options &gt; Better MTX: a page for every setting, saved straight away</li>
-<li>Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense pages</li>
+<li>Everything lives under <b>Options &gt; Better MTX</b>, and it saves the moment you leave a page</li>
+<li>Pages for Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense</li>
+<li>No need to dig through config files (though they're there if you want them)</li>
 </ul>
 <img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu">
 </td></tr>
 
 <tr><td><b>Controllers</b></td><td>
 <ul>
-<li>SDL3 input for Xbox, DualShock 4, DualSense, Switch Pro and generic pads</li>
-<li>RT gas / LT brake layout, or the original Xbox / PS2 layouts</li>
-<li>D-pad and sticks work in menus</li>
-<li>Pauses with a warning when the controller disconnects</li>
-<li>Controller help in the pause menu</li>
+<li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers work straight away</li>
+<li>Gas on RT and brake on LT by default, or go back to the original Xbox or PS2 layouts</li>
+<li>The d-pad and sticks work in menus too</li>
+<li>Controller died mid-race? The game pauses and waits until you reconnect (or carry on with the keyboard)</li>
+<li>Forgot the controls? The pause menu has a Help page for your controller</li>
 </ul>
 <table>
-<tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Xbox controller</sub></td>
-<td align=center><img src="docs/images/pause-help-ps.jpg" width="320" alt="Pause menu help page with the PlayStation controller layout"><br><sub>PlayStation controller</sub></td></tr>
+<tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Help with an Xbox controller</sub></td>
+<td align=center><img src="docs/images/pause-help-ps.jpg" width="320" alt="Pause menu help page with the PlayStation controller layout"><br><sub>Help with a PlayStation controller</sub></td></tr>
 </table>
-<sub>Help in the pause menu, matching the controller you use</sub>
 </td></tr>
 
 <tr><td><b>Button icons</b></td><td>
 <ul>
-<li>Console button glyphs instead of keyboard key names</li>
-<li>PlayStation icons when a Sony controller is connected, Xbox icons for everything else</li>
-<li>Correct accept / back and gas prompts</li>
+<li>The game shows your controller's buttons instead of keyboard keys</li>
+<li>PlayStation icons when a Sony controller is plugged in, Xbox icons for everything else</li>
+<li>Switches as soon as you pick up the other controller</li>
+<li>Trick combos in the Trick Book use the right buttons too</li>
 </ul>
 <table>
 <tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
 <tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate"></td></tr>
 <tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate"></td></tr>
 </table>
+<img src="docs/images/trickbook-ps.jpg" width="480" alt="Trick Book on a PlayStation controller: Can Can Lander is left, Triangle, Square"><br>
+<sub>The Trick Book on a PlayStation controller: Can Can Lander is ←, △, □</sub>
 </td></tr>
 
 <tr><td><b>Vibration</b></td><td>
 <ul>
-<li>Set up per controller kind</li>
-<li>Xbox One / Series impulse triggers: engine buzz in RT, brake grind in LT, ground and landing feedback</li>
-<li>Controllers without trigger motors: the same feedback on the big motor</li>
-<li>DualShock 4: light engine buzz</li>
-<li>DualSense: adaptive trigger resistance and vibration</li>
+<li>Tuned for each kind of controller, so it feels right whatever you're holding</li>
+<li>Xbox One / Series: the engine buzzes in RT, the brakes grind in LT, and you feel the ground and landings in the triggers</li>
+<li>Controllers without trigger motors get the same feel through the main motor</li>
+<li>DualShock 4: a light engine buzz</li>
+<li>DualSense: adaptive triggers with resistance and vibration</li>
 </ul>
 <img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
 </td></tr>
 
 <tr><td><b>DualShock 4</b></td><td>
 <ul>
-<li>Lightbar: yellow by default, or your bike maker's colour</li>
-<li>Bluetooth speaker: announcer, menu sounds and engine</li>
+<li>The lightbar glows yellow, or switches to your bike maker's colour</li>
+<li>Over Bluetooth, the controller's speaker plays the announcer, menu sounds and your engine</li>
 </ul>
 <img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
 </td></tr>
 
-<tr><td><b>Terrain</b></td><td>
+<tr><td><b>Feeling the track</b></td><td>
 <ul>
-<li>Reads the bike's physics every frame: speed, air time, surface under each wheel</li>
-<li>Suspension bumps, slides and landing impacts drive the vibration</li>
+<li>The mod reads the bike every frame: speed, air time, and what's under each wheel</li>
+<li>Bumps, slides and hard landings all come through as vibration</li>
 </ul>
 <img src="docs/images/terrain.jpg" width="480" alt="A wheelie on a dirt track">
 </td></tr>
 
 <tr><td><b>Discord</b></td><td>
 <ul>
-<li>Rich presence on your profile: game mode, track and what you are doing</li>
+<li>Your Discord profile shows what you're up to: the mode, the track, your place and lap</li>
+<li>Don't want that? Switch it off on the Display page</li>
 </ul>
 <img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
 </td></tr>
 
-<tr><td><b>Game files</b></td><td>
+<tr><td><b>Under the hood</b></td><td>
 <ul>
-<li>4 GB (Large Address Aware) MTX.exe</li>
+<li>A 4 GB memory patch, so the game runs out of memory less often</li>
 <li>Brighter menu colours</li>
-<li>Menu additions in qb.pre</li>
-<li>Every change is checked byte for byte and can be undone by the uninstaller</li>
+<li>Every change is checked byte for byte before it's made, and the uninstaller can undo all of it</li>
 </ul>
 </td></tr>
 </table>
 
-## Layout
+## For developers
+
+Curious how it works, or want to build it yourself? Here's the lay of the land.
+
+Better MTX is an ASI plugin (`BetterMTX.asi`, loaded by Ultimate ASI Loader as `winmm.dll`) plus a setup program
+that patches the player's own game files. MTX Mototrax runs on Neversoft's THUG engine (Aspyr/Beenox port).
+
+One thing you'll notice: some internal names still say `MTXE`/`mtxe` (script functions, menu scripts,
+`*.mtxe-backup` files, the virtual pad IDs). That's on purpose. Existing installs and their backups use those
+names, so they stay put.
+
+### What's where
 
 ```
 plugin/            CMake project (Visual Studio 18 2026, Win32)
@@ -147,54 +193,57 @@ plugin/            CMake project (Visual Studio 18 2026, Win32)
 tools/             Python RE tools: mtxre.py (dis/xref/find/str), qbdis.py, thpre.py (.pre archives),
                    menu_settings.py / menu_sliders.py (generate the setup's qb blocks), ...
 third_party/       libsbc (Apache-2.0, with a local change: see VENDORED.txt)
-docs/              design notes
-release/           README.txt, LICENSES.txt and the uninstall .bat shipped in the zip
+docs/              design notes and the screenshots on this page
+release/           README.txt, LICENSES.txt and the uninstall .bat that go in the zip
 ```
 
-## Building
+### Building it
 
-Needs Visual Studio 2026 (C++), CMake 3.20+ and the SDL3 3.4.22 Visual C++ development package
-(`SDL3-devel-3.4.22-VC.zip` from the [SDL releases](https://github.com/libsdl-org/SDL/releases)),
-unpacked so that `deps/SDL3-3.4.22/include` and `deps/SDL3-3.4.22/lib/x86` exist.
+You'll need Visual Studio 2026 (C++), CMake 3.20 or newer, and the SDL3 3.4.22 Visual C++ package
+(`SDL3-devel-3.4.22-VC.zip` from the [SDL releases](https://github.com/libsdl-org/SDL/releases)). Unpack SDL3 so
+that `deps/SDL3-3.4.22/include` and `deps/SDL3-3.4.22/lib/x86` exist, then:
 
 ```
 cmake -S plugin -B plugin/build -G "Visual Studio 18 2026" -A Win32
 cmake --build plugin/build --config Release
 ```
 
-Targets: `BetterMTX` (ASI), `setup` (BetterMTX-Setup.exe), `harness`, `speaker_test`, `led_test`,
-`xbox_test`, `padlist`, `sbctest`, `sbcbisect`. Outputs go to `plugin/build/Release`.
-An optional, untracked `plugin/local.cmake` is included if present (for local experiments).
+Everything lands in `plugin/build/Release`. The targets are `BetterMTX` (the plugin), `setup`
+(BetterMTX-Setup.exe), `harness`, `speaker_test`, `led_test`, `xbox_test`, `padlist`, `sbctest` and `sbcbisect`.
+If you want to try things out locally, drop them in `plugin/local.cmake`: it's picked up when it exists and
+git ignores it.
 
-After changing the menu additions, regenerate the setup headers (Python 3):
+Changed the menu additions? Regenerate the setup headers with Python 3:
 `python tools/menu_sliders.py --header plugin/setup/menu_block.h` and
-`python tools/menu_settings.py --header plugin/setup/settings_block.h`, then update the expected
-qb.pre hashes in `setup.cpp` (Setup reports the result's hash if it does not match).
+`python tools/menu_settings.py --header plugin/setup/settings_block.h`. Then update the expected qb.pre hashes in
+`setup.cpp`. If they don't match, Setup prints the hash it got, which makes this easy.
 
-## Testing
+### Testing it
 
-- `harness.exe <full path of the asi> <seconds>`: loads the plugin like the game does and runs the
-  controller thread; writes `BetterMTX.log` next to the ASI. Good for settings and controller checks.
-- `xbox_test.exe live`: triggers vibrate with the pull, sticks drive the grip motors (window must be in front).
-- `speaker_test.exe`, `led_test.exe`, `padlist.exe`: DualShock 4 speaker and lightbar, connected pads.
-- Setup: run `BetterMTX-Setup.exe install|uninstall <folder> /quiet /noreg` on a scratch copy of the game
-  (MTX.exe + data/pre/qb.pre + winmm.dll) and compare hashes before and after.
-- In game: `BetterMTX.log` reports every hook (`n/n`), controller capabilities, engine revs, terrain
-  samples and the average trigger output every 10 s.
+- `harness.exe <full path of the asi> <seconds>` loads the plugin the way the game does and runs the controller
+  thread. It writes `BetterMTX.log` next to the ASI, which is handy for checking settings and controllers.
+- `xbox_test.exe live` makes the triggers vibrate as you pull them, and the sticks drive the grip motors. Keep the
+  window in front.
+- `speaker_test.exe`, `led_test.exe` and `padlist.exe` check the DualShock 4 speaker, the lightbar and which
+  controllers are connected.
+- For Setup, run `BetterMTX-Setup.exe install|uninstall <folder> /quiet /noreg` on a scratch copy of the game
+  (`MTX.exe`, `data/pre/qb.pre` and `winmm.dll`) and compare file hashes before and after.
+- In the game, `BetterMTX.log` reports every hook (`n/n`), what each controller can do, engine revs, terrain
+  samples, and the average trigger output every 10 seconds.
 
-## How patches are made
+### How the patches stay safe
 
-Every patch checks the original bytes first and skips (with a log line) if they differ, so other
-versions still start. Call sites are redirected with `E8 rel32`; script functions are added by wrapping
-the CFunction registration call (0x4FE93D). Setup verifies game files by SHA-256 and keeps the originals
-as `*.mtxe-backup`.
+Every patch looks at the original bytes first. If they're not what it expects, it skips that patch and writes a
+line to the log, so other versions of the game still start. Call sites are redirected with `E8 rel32`, and new
+script functions are added by wrapping the game's CFunction registration call (0x4FE93D). Setup checks game files
+by SHA-256 and keeps the originals as `*.mtxe-backup`.
 
-## Release
+### Making a release
 
-1. Bump `project(... VERSION x.y.z)` in `plugin/CMakeLists.txt` and `kVersion` in `setup.cpp`; build.
-2. Copy `BetterMTX.asi`, `BetterMTX-Setup.exe`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader),
-   `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` into `BetterMTX-x.y.z/` and zip it.
-3. Test from the extracted zip on a scratch game copy (install, start, uninstall).
+1. Bump `project(... VERSION x.y.z)` in `plugin/CMakeLists.txt` and `kVersion` in `setup.cpp`, then build.
+2. Copy `BetterMTX.asi`, `BetterMTX-Setup.exe`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader), `README.txt`,
+   `LICENSES.txt` and `Uninstall Better MTX.bat` into `BetterMTX-x.y.z/` and zip it.
+3. Test the extracted zip on a scratch copy of the game: install, play a bit, uninstall.
 
 ## Licences and Legal
 
