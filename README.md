@@ -1,4 +1,4 @@
-<h1 align=center>Better MTX</h1>
+<h1 align=center>Better MTX for MTX Mototrax PC</h1>
 
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d20e91b8-8e8c-4fd1-a694-444d7cd85144" />
 
