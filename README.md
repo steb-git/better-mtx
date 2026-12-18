@@ -30,17 +30,17 @@ Installing requires MTX Mototrax for PC, already installed, and takes a couple o
 
 ### Updating
 
-Just go through the same steps again. Your backups and settings stay exactly as they were.
+Updating follows the same steps. Existing backups and settings are kept as they are.
 
-Updating from MTX Enhanced (this mod's old name) works the same way. Setup removes the old `MTXEnhanced.asi`, since the two shouldn't run together, and carries your settings over. You can then delete the old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat`.
+Installs of MTX Enhanced (this mod's former name) update the same way. Setup removes the old `MTXEnhanced.asi`, since the two can't run together, and carries the settings over. The old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat` can be deleted afterwards.
 
 ### Uninstalling
 
-Double-click `Uninstall Better MTX.bat` in the game folder. It puts the game back the way it was, controller settings included, and removes the mod. It leaves `winmm.dll` behind in case another mod needs it.
+`Uninstall Better MTX.bat` in the game folder removes the mod and restores the original game files, controller settings included. It leaves `winmm.dll` in place, since other mods may use it.
 
 ### Reporting a problem
 
-Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when you report the problem. It makes things a lot easier to track down. The `README.txt` in the zip has more details too.
+Reports with `BetterMTX.log` attached are much easier to track down. The log is saved next to `BetterMTX.ini`. The `README.txt` in the zip has more details.
 
 ## What's in it
 
