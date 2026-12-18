@@ -40,7 +40,7 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>PlayStation icons when a Sony controller is connected, Xbox icons for everything else</li>
 <li>Correct accept / back and gas prompts</li>
 </ul>
-<!-- SCREENSHOT: an in-game prompt with button icons (e.g. a menu footer or a tutorial line), PlayStation and Xbox side by side -->
+<!-- SCREENSHOT: an in-game prompt with button icons (e.g. a menu footer or a tutorial line), PlayStation and Xbox side by side -->z
 </td></tr>
 
 <tr><td><b>Vibration</b></td><td>
@@ -181,7 +181,7 @@ as `*.mtxe-backup`.
 
 ## Licences and Legal
 
-Better MTX is vetted by thee **MIT License**, for its full print, see `LICENSE`. 
+Better MTX is vetted by the **MIT License**, for its full print, see `LICENSE`. 
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
 libsbc: Apache-2.0 (modified). See `release/LICENSES.txt`.
 
