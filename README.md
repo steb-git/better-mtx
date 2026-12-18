@@ -77,8 +77,8 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 <li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers just work, no extra tools needed</li>
 <li>RT is gas and LT is brake out of the box, or you can switch to the original Xbox or PS2 layouts</li>
 <li>Use the d-pad or the sticks to get around the menus</li>
-<li>Battery died mid-race? The game pauses and waits for you to reconnect, or you can carry on with the keyboard</li>
-<li>Need a reminder of the controls? There's a Help page in the pause menu that matches your controller</li>
+<li>If your controller disconnects mid-race, the game pauses until you reconnect it, or you can carry on with the keyboard</li>
+<li>The pause menu has a Help page showing the controls for your controller</li>
 </ul>
 <table>
 <tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Help with an Xbox controller</sub></td>
@@ -106,7 +106,7 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 <ul>
 <li>Tuned for each type of controller, so it feels right whatever you're holding</li>
 <li>On Xbox One and Series controllers, you feel the engine in RT, the brakes in LT, and every bump and landing right in the triggers</li>
-<li>No trigger motors? You still get all of that through the main rumble</li>
+<li>Controllers without trigger motors get the same feedback through the main rumble</li>
 <li>The DualShock 4 adds a light engine buzz</li>
 <li>The DualSense's adaptive triggers push back and vibrate as you ride</li>
 </ul>
@@ -116,7 +116,7 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 <tr><td><b>DualShock 4</b></td><td>
 <ul>
 <li>The lightbar glows yellow, or matches the colour of your bike's brand</li>
-<li>Connected over Bluetooth? The announcer, menu sounds and your engine come through the controller's speaker</li>
+<li>Over Bluetooth, the announcer, menu sounds and your engine play through the controller's speaker</li>
 </ul>
 <img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
 </td></tr>
@@ -132,7 +132,7 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 <tr><td><b>Discord</b></td><td>
 <ul>
 <li>Your friends can see what you're up to on Discord: the mode, the track, even your place and lap</li>
-<li>Rather keep it to yourself? Switch it off on the Display page</li>
+<li>You can turn it off on the Display page</li>
 </ul>
 <img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
 </td></tr>
@@ -150,7 +150,7 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 
 <P><i>Highly-technical terms ahead.</i></P>
 
-Curious how it all works, or want to build it yourself? Here's a quick tour.
+This section covers how the mod works and how to build it yourself.
 
 Under the hood, Better MTX is two things: an ASI plugin (`BetterMTX.asi`, which Ultimate ASI Loader loads through `winmm.dll`) and a setup program that patches the player's own game files. MTX Mototrax itself runs on Neversoft's THUG engine, ported to PC by Aspyr and Beenox.
 
@@ -197,7 +197,7 @@ cmake --build plugin/build --config Release
 
 Everything ends up in `plugin/build/Release`. Besides `BetterMTX` (the plugin) and `setup` (BetterMTX-Setup.exe), there are a few test tools: `harness`, `speaker_test`, `led_test`, `xbox_test`, `padlist`, `sbctest` and `sbcbisect`.
 
-Want to experiment without touching the main build? Put your extra targets in `plugin/local.cmake`. It's picked up automatically when it exists, and git ignores it.
+To experiment without touching the main build, put your extra targets in `plugin/local.cmake`. It's picked up automatically when it exists, and git ignores it.
 
 If you change the menus the mod adds, regenerate the setup headers with Python 3 (`python tools/menu_sliders.py --header plugin/setup/menu_block.h` and `python tools/menu_settings.py --header plugin/setup/settings_block.h`), then update the expected qb.pre hashes in `setup.cpp`. Don't worry about working them out by hand: Setup prints the hash it got when they don't match.
 
