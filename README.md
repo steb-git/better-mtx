@@ -11,8 +11,6 @@ Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC re
 
 You'll need your own copy of the game, since nothing from it is included here. The setup program works on the copy you already have, backs up everything it changes, and can put it all back whenever you like.
 
-Played with **MTX Enhanced** before? That was this mod's old name. Install Better MTX on top of it and your settings come along for the ride.
-
 ## How to install
 
 All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
@@ -23,11 +21,12 @@ All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
 4. **Run `BetterMTX-Setup.exe`.** It patches your copy of the game and backs up everything it changes, then tells you where your settings are saved. If the game lives in Program Files, Windows will ask for permission, so click **Yes**.
 5. **Play!** Start `MTX.exe` the way you always do. It opens in a window, and if you'd rather go borderless or fullscreen, head to **Options > Better MTX > Display**.
 
-### A few tips
 
-- Using **DS4Windows, DSX or Steam Input**? Switch them off for this game. They hide your real controller from it, and you'd miss out on the PlayStation icons, the lightbar, the speaker and the trigger vibration.
-- **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front. That's down to Windows, not the mod.
-- Can't remember the controls? Pause the game and pick **Help**.
+> [!TIP]
+> - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background.
+> - **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front, due to technical constraints.
+> A dedicated **Help** section in the pause menu has been re-added to get yourself familiarized with some of the platform-specific controls. (Initially was unused code from the console version, I was able to bring it back.)
+
 
 ### Updating
 
@@ -148,6 +147,8 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 </table>
 
 ## For developers
+
+<P><i>Highly-technical terms ahead.</i></P>
 
 Curious how it all works, or want to build it yourself? Here's a quick tour.
 
