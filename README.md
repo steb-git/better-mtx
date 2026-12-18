@@ -24,8 +24,8 @@ All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
 
 > [!TIP]
 > - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background.
-> - **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front, due to technical constraints.
-> A dedicated **Help** section in the pause menu has been re-added to get yourself familiarized with some of the platform-specific controls. (Initially was unused code from the console version, I was able to bring it back.)
+> - **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front, due to technical constraints.>
+> - A dedicated **Help** section in the pause menu has been re-added to get yourself familiarized with some of the platform-specific controls. (Initially was unused code from the console version, I was able to bring it back.)
 
 
 ### Updating
