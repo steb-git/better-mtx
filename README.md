@@ -141,7 +141,7 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 <tr><td><b>Under the hood</b></td><td>
 <ul>
 <li>A 4 GB memory patch, so the game is less likely to run out of memory and crash</li>
-<li>Slightly brighter menu colours</li>
+<li>Brighter menu colours that are easier to read</li>
 <li>Every change is double-checked before it's made, and the uninstaller can undo all of it</li>
 </ul>
 </td></tr>
@@ -206,7 +206,7 @@ If you change the menus the mod adds, regenerate the setup headers with Python 3
 - **`xbox_test.exe live`** lets you feel the triggers vibrate as you pull them, while the sticks drive the grip motors. Keep its window in front.
 - **`speaker_test.exe`, `led_test.exe` and `padlist.exe`** test the DualShock 4 speaker and lightbar, and list the controllers Windows can see.
 - **Setup:** run `BetterMTX-Setup.exe install|uninstall <folder> /quiet /noreg` on a scratch copy of the game (`MTX.exe`, `data/pre/qb.pre` and `winmm.dll`), then compare file hashes before and after.
-- **In the game,** `BetterMTX.log` tells you which hooks went in (`n/n`), what each controller can do, and every 10 seconds the engine revs, terrain samples and average trigger output.
+- **In the game,** `BetterMTX.log` tells you which hooks went in (`n/n`), what each controller can do, engine revs and terrain samples, plus the average trigger output every 10 seconds.
 
 ### How the patches stay safe
 
