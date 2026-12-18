@@ -154,6 +154,8 @@ This section covers how the mod works and how to build it yourself.
 
 Under the hood, Better MTX is two things: an ASI plugin (`BetterMTX.asi`, which Ultimate ASI Loader loads through `winmm.dll`) and a setup program that patches the player's own game files. MTX Mototrax itself runs on Neversoft's THUG engine, ported to PC by Aspyr and Beenox.
 
+<p align=center><img src="docs/images/how-it-works.png" width="900" alt="How it works: 1. Setup patches MTX.exe and qb.pre once, keeping backups. 2. Every time you play, MTX.exe loads winmm.dll, which loads BetterMTX.asi. 3. Inside the plugin: controls go from your controller through SDL3 and a virtual pad into the game; the screen is handled through Direct3D hooks; vibration comes from the bike physics and engine; menus are added through new script functions."></p>
+
 You'll spot a few internal names that still say `MTXE` or `mtxe` (script functions, menu scripts, `*.mtxe-backup` files, the virtual controller IDs). That's on purpose: existing installs and their backups rely on those names, so they're staying put.
 
 ### What's where
