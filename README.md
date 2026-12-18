@@ -31,6 +31,8 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Original: stretched</sub></td>
 <td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>Better MTX: kept 4:3</sub></td></tr>
 </table>
+<img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
+<sub>Racing on a wide screen: the HUD keeps its shape, in the corners</sub><br><br>
 <img src="docs/images/display-options.jpg" width="480" alt="Display page: window mode, button icons, stretch UI, brightness, Discord status"><br>
 <sub>The Display page</sub>
 </td></tr>
