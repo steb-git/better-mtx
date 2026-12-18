@@ -105,9 +105,10 @@ as `*.mtxe-backup`.
    `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` into `BetterMTX-x.y.z/` and zip it.
 3. Test from the extracted zip on a scratch game copy (install, start, uninstall).
 
-## Licences
+## Licences and Legal
 
-Better MTX: MIT, (c) 2026 Staven ([steb-git](https://github.com/steb-git)); see `LICENSE`. Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
+Better MTX is vetted by thee **MIT License**, for its full print, see `LICENSE`. 
+Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
 libsbc: Apache-2.0 (modified). See `release/LICENSES.txt`.
 
-MTX Mototrax is (c) its respective owners; this project is not affiliated with them.
+MTX Mototrax's copyright is reserved to Activision and its concerned entities, this project is a fan-made initiative that respects its terms and limitations.
