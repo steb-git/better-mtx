@@ -1,5 +1,9 @@
-# Better MTX
+<h1 align=center>Better MTX</h1>
 
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d20e91b8-8e8c-4fd1-a694-444d7cd85144" />
+
+> Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
+> 
 A quality-of-life mod for **MTX Mototrax** (PC, 2004; Aspyr/Beenox port of the Neversoft THUG engine).
 It ships as an ASI plugin (`BetterMTX.asi`, loaded by Ultimate ASI Loader as `winmm.dll`), and a
 setup program that patches the player's own game files with byte-verified, reversible changes.
