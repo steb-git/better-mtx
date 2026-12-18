@@ -107,7 +107,7 @@ as `*.mtxe-backup`.
 
 ## Licences
 
-Better MTX: MIT (see `LICENSE`). Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
+Better MTX: MIT, (c) 2026 Staven ([steb-git](https://github.com/steb-git)); see `LICENSE`. Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
 libsbc: Apache-2.0 (modified). See `release/LICENSES.txt`.
 
 MTX Mototrax is (c) its respective owners; this project is not affiliated with them.
