@@ -9,17 +9,17 @@
 
 Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC release by Aspyr) up to speed on today's PCs. Plug in just about any controller and you're good to go. You'll see the right buttons on screen, feel the bike through your hands, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
 
-You'll need your own copy of the game, since nothing from it is included here. The setup program works on the copy you already have, backs up everything it changes, and can put it all back whenever you like.
+A copy of the game is required, as none of its files are included here. The setup program works on the existing installation, backs up every file it changes, and can restore them at any time.
 
 ## How to install
 
-All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
+Installing requires MTX Mototrax for PC, already installed, and takes a couple of minutes.
 
-1. **Close the game** if it's open.
+1. **Close the game** if it is running.
 2. **Download the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest).
-3. **Extract everything** into your MTX Mototrax folder (the one with `MTX.exe` in it). If Windows asks whether to replace files, say yes. If you already use the widescreen fix or another ASI mod, keep your existing `winmm.dll`. It's the same loader.
-4. **Run `BetterMTX-Setup.exe`.** It patches your copy of the game and backs up everything it changes, then tells you where your settings are saved. If the game lives in Program Files, Windows will ask for permission, so click **Yes**.
-5. **Play!** Start `MTX.exe` the way you always do. It opens in a window, and if you'd rather go borderless or fullscreen, head to **Options > Better MTX > Display**.
+3. **Extract everything** into the MTX Mototrax folder (the one containing `MTX.exe`), and replace files when Windows asks. An existing `winmm.dll` from the widescreen fix or another ASI mod can stay, as it is the same loader.
+4. **Run `BetterMTX-Setup.exe`.** It patches the game, backs up every file it changes, and shows where the settings are saved. When the game is installed in Program Files, Windows asks for permission first; click **Yes**.
+5. **Play.** Start `MTX.exe` as usual. The game opens in a window, and borderless and fullscreen modes are under **Options > Better MTX > Display**.
 
 
 > [!TIP]
