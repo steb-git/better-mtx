@@ -15,38 +15,33 @@ Played with **MTX Enhanced** before? That was this mod's old name. Install Bette
 
 ## How to install
 
-**What you need:** MTX Mototrax for PC, installed, and about two minutes.
+All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
 
-1. **Close the game** if it's running.
-2. **Grab the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest)
-   (`BetterMTX-x.y.z.zip`).
-3. **Extract everything** into your MTX Mototrax folder, the one with `MTX.exe` in it.
-   If Windows asks about replacing files, go ahead and replace them.
-   Already using the widescreen fix or another ASI mod? You'll already have a `winmm.dll`. Keeping yours is
-   totally fine, since it's the same loader.
-4. **Double-click `BetterMTX-Setup.exe`.** It patches your copy of the game (4 GB memory patch, brighter menus,
-   brightness sliders, the Better MTX settings page) and keeps backups of everything it touches. It also tells you
-   where your settings file lives. If the game is in Program Files, Windows will ask for permission: click **Yes**.
-5. **Play!** Start `MTX.exe` like you always do. It opens in a window by default. You can switch to borderless or
-   fullscreen in **Options > Better MTX > Display**.
+1. **Close the game** if it's open.
+2. **Download the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest).
+3. **Extract everything** into your MTX Mototrax folder (the one with `MTX.exe` in it). If Windows asks whether to replace files, say yes. Already running the widescreen fix or another ASI mod? Then you've got a `winmm.dll` already, and it's fine to keep yours. It's the same loader.
+4. **Run `BetterMTX-Setup.exe`.** It patches your copy of the game and backs up everything it changes, then tells you where your settings are saved. If the game lives in Program Files, Windows will ask for permission, so click **Yes**.
+5. **Play!** Start `MTX.exe` the way you always do. It opens in a window, and if you'd rather go borderless or fullscreen, head to **Options > Better MTX > Display**.
 
-**A couple of tips**
+### A few tips
 
-- If you use **DS4Windows, DSX or Steam Input**, turn them off for this game. They hide your real controller, so
-  you'd lose the PlayStation icons, the lightbar, the speaker and the trigger vibration.
-- **Xbox impulse triggers** wake up after you press any button once, and they only run while the game window is
-  in front. That's a Windows thing.
-- Want the **controls at a glance**? Pause the game and pick **Help**.
+- Using **DS4Windows, DSX or Steam Input**? Switch them off for this game. They hide your real controller from it, and you'd miss out on the PlayStation icons, the lightbar, the speaker and the trigger vibration.
+- **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front. That's down to Windows, not the mod.
+- Can't remember the controls? Pause the game and pick **Help**.
 
-**Updating** (including from MTX Enhanced): just do the same steps again. Setup keeps your original backups and
-all of your settings. Coming from MTX Enhanced, it also removes the old `MTXEnhanced.asi` so the two never load
-together. You can delete the old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat` afterwards.
+### Updating
 
-**Uninstalling:** double-click `Uninstall Better MTX.bat` in the game folder. It puts `MTX.exe`, the game's scripts
-and your old controller settings back, and removes the mod. It leaves `winmm.dll` alone in case another mod needs it.
+Just go through the same steps again. Your backups and settings stay exactly as they were.
 
-**Something not right?** Open `BetterMTX.log` (it sits next to `BetterMTX.ini`) and attach it when you report the
-problem. There's more detail in the `README.txt` that comes in the zip.
+Coming from MTX Enhanced? Same steps. Setup removes the old `MTXEnhanced.asi` for you (you don't want both running at once) and brings your settings over. After that, you can delete the old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat`.
+
+### Uninstalling
+
+Double-click `Uninstall Better MTX.bat` in the game folder. It puts the game back the way it was, controller settings included, and removes the mod. It leaves `winmm.dll` behind in case another mod needs it.
+
+### Something not working?
+
+Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when you report the problem. It makes things a lot easier to track down. The `README.txt` in the zip has more details too.
 
 ## What you get
 
