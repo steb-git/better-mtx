@@ -1,0 +1,314 @@
+== func 00435990 len 136
+    004359BF  add eax, 0x20
+== func 00435CD0 len 116
+    00435CD0  sub esp, 0x20
+    00435DFE  add esp, 0x20
+    00435E3B  add esp, 0x20
+== func 00439F80 len 380
+    0043A185  cmp dword ptr [edi + 0x14], 8
+== func 0043B100 len 1190
+    0043B50C  add esi, 0x20
+== func 00447060 len 382
+    004474A7  test ah, 0x20
+== func 0044F4A0 len 128
+    0044F642  add esp, 0x20
+== func 00463730 len 230
+    004637F6  push 8
+== func 00466780 len 355
+    004669CE  push 8
+    00466B06  push 8
+== func 0046D240 len 193
+    0046D267  cmp eax, 8
+== func 0046F690 len 45
+    0046F71A  add esp, 0x20
+== func 00471160 len 752
+    00471882  push 8
+== func 00471BA0 len 178
+    00471C46  and eax, 7
+== func 00471D90 len 236
+    0047207E  add esp, 0x20
+== func 004721F0 len 110
+    0047230D  cmp esi, 8
+== func 00472340 len 160
+    004724A3  cmp edx, 7
+== func 00474930 len 769
+    00474C2B  test ah, 0x20
+    00474DA7  shr edx, 7
+    00474DF8  test ah, 0x20
+    00475037  add esp, 0x20
+    0047507D  cmp eax, 7
+== func 004777A0 len 468
+    00477C01  cmp edi, 7
+    00477C97  cmp ebx, 8
+    00477D5D  cmp ebx, 8
+== func 00477DB0 len 253
+    00477E00  cmp eax, 8
+    00478084  add esp, 0x20
+== func 00478090 len 824
+    00478502  sub esp, 0x20
+    00478582  cmp eax, 8
+    00478923  push 8
+    004789A5  cmp ebp, 8
+    00478ACC  cmp ebx, 8
+== func 00482D90 len 353
+    00483035  mov dword ptr [esp + 0x24], 7
+== func 004855F0 len 333
+    0048582F  add esp, 0x20
+    004859BD  cmp eax, 8
+    00485A34  cmp ebp, 8
+== func 004864C0 len 240
+    004866BC  add esp, 0x20
+== func 00486D70 len 36
+    00486DA9  cmp esi, 8
+== func 00486DC0 len 44
+    00486DF1  cmp edi, 8
+== func 00489610 len 67
+    004896D6  cmp edi, 8
+== func 00489F60 len 166
+    0048A0AA  cmp edx, 8
+== func 0048A160 len 247
+    0048A387  cmp edx, 8
+    0048A450  add esp, 0x20
+== func 0048A4D0 len 196
+    0048A581  cmp esi, 7
+    0048A5CC  cmp esi, 8
+    0048A66D  cmp esi, 8
+== func 0048A790 len 1020
+    0048B1FB  mov byte ptr [esp + 0x124], 7
+== func 0048CEF0 len 135
+    0048CEF0  sub esp, 0x20
+    0048D00A  or eax, 0x20
+    0048D0A7  add esp, 0x20
+== func 0048D0B0 len 198
+    0048D0F9  shl edx, 7
+    0048D215  test byte ptr [esp + 0x10], 0x20
+    0048D260  push 8
+    0048D2A3  push 8
+    0048D2B8  push 8
+== func 0048EB80 len 328
+    0048EC12  shl edx, 7
+    0048EC2B  shl edx, 7
+    0048ED9E  test bl, 0x20
+    0048EDCB  push 8
+    0048EDD8  and cl, 7
+    0048EDDB  shr eax, 7
+    0048EDEC  push 8
+    0048EDF7  push 8
+    0048EFDA  test al, 0x20
+    0048EFFC  add ecx, 0x20
+    0048EFFF  add ecx, 7
+== func 00490750 len 442
+    0049078F  push 8
+    004908B7  and eax, 0x20
+    004908EB  push 8
+    004908F8  and cl, 7
+    004908FB  shr eax, 7
+    00490918  push 8
+    00490923  push 8
+    00490A5F  shl edx, 7
+    00490A78  shl ecx, 7
+    00490A92  shl eax, 7
+    00490B33  shl eax, 7
+    00490B48  shl ecx, 7
+== func 00492010 len 122
+    00492010  sub esp, 0x20
+    00492150  add esi, 0x20
+    00492162  add esp, 0x20
+== func 00492170 len 1216
+    004922A6  add eax, 0x20
+    0049251D  sar edx, 7
+    00492569  sar edx, 7
+    00492B64  mov byte ptr [esp + 0x35c], 7
+    004931BD  add ebx, 0x20
+== func 00493210 len 161
+    0049331A  add esi, 0x20
+    00493370  add edi, 0x20
+== func 00493710 len 129
+    00493853  add esi, 0x20
+== func 00499E50 len 701
+    0049A39D  add ecx, 0x20
+    0049A443  add ebp, 0x20
+    0049A4B5  add ecx, 0x20
+    0049A51C  add ebp, 0x20
+    0049A57B  add ecx, 0x20
+    0049A7AA  add ebx, 0x20
+== func 0049D440 len 418
+    0049D4BF  add eax, 0x20
+== func 004A1870 len 21
+    004A1886  push 8
+== func 004A18C0 len 176
+    004A1A78  cmp edi, 0x20
+== func 004A32E0 len 31
+    004A32F0  push 8
+== func 004A4AF0 len 696
+    004A5220  mov dword ptr [esp + 0x28], 7
+== func 004AACC0 len 339
+    004AAF5E  add esp, 0x20
+== func 004AE370 len 1879
+    004AE979  add edx, 0x20
+    004AEF12  cmp eax, 9
+== func 004B08C0 len 398
+    004B0998  cmp eax, 8
+    004B0E98  cmp ecx, 8
+== func 004B6AD0 len 257
+    004B6D01  add ecx, 7
+    004B6D07  add edi, 7
+== func 004BBDC0 len 247
+    004BBF2B  cmp ecx, 7
+    004BBFB6  mov edi, 7
+== func 004BCA90 len 84
+    004BCAE6  cmp eax, 9
+    004BCAFF  cmp eax, 9
+    004BCB87  push 8
+== func 004BCBE0 len 32
+    004BCBFE  cmp eax, 9
+== func 004BCC40 len 48
+    004BCC59  cmp edi, 9
+== func 004BCCB0 len 70
+    004BCCF5  push 8
+    004BCD27  push 8
+== func 004BCDB0 len 116
+    004BCE29  push 8
+    004BCE8A  push 8
+== func 004BD710 len 84
+    004BD714  cmp dword ptr [esi + 0xa28], 7
+== func 004BE130 len 630
+    004BE338  mov ecx, 7
+== func 004BFBC0 len 302
+    004BFC77  add eax, 0x20
+    004C000C  add eax, 0x20
+== func 004C28B0 len 506
+    004C2C71  add esp, 0x20
+== func 004C5240 len 34
+    004C5250  cmp esi, 7
+== func 004C5290 len 1340
+    004C5466  add esp, 0x20
+== func 004C9430 len 586
+    004C9A62  mov dword ptr [esp + 0x20], 7
+== func 004D0790 len 1201
+    004D18B1  push 8
+    004D18C7  push 8
+    004D18DD  push 8
+== func 004D3660 len 547
+    004D3800  mov dword ptr [ebp - 0x68], 0x20
+    004D3A2F  add esp, 0x20
+    004D3C68  add esp, 0x20
+== func 004D4040 len 56
+    004D4047  cmp eax, 8
+== func 004D5E60 len 387
+    004D5F50  sub esp, 0x20
+    004D607C  add esp, 0x20
+== func 004D88A0 len 214
+    004D88A0  sub esp, 0x20
+    004D88F4  add esp, 0x20
+    004D892C  add esp, 0x20
+    004D89D5  add esp, 0x20
+    004D8AA2  add esp, 0x20
+    004D8AF5  add esp, 0x20
+    004D8AFE  add esp, 0x20
+== func 004DD4D0 len 841
+    004DDB52  mov dword ptr [esp + 0x48], 7
+== func 004DFEB0 len 176
+    004E010B  add esp, 0x20
+== func 004E0B60 len 382
+    004E0CF2  test byte ptr [esp + 0x4c], 0x20
+    004E0D70  cmp byte ptr [eax + ecx - 1], 0x20
+    004E0F67  shr eax, 7
+== func 004E3CA0 len 82
+    004E3D16  cmp eax, 8
+== func 004E9270 len 92
+    004E9283  cmp eax, 8
+== func 004E9510 len 172
+    004E95B1  cmp eax, 8
+== func 004E9730 len 199
+    004E97E7  cmp ebx, 8
+== func 004EB580 len 208
+    004EB605  cmp edi, 8
+    004EB634  cmp eax, 8
+    004EB6AC  cmp esi, 8
+    004EB6FF  cmp edi, 8
+    004EB7C5  cmp edi, 8
+    004EB7F4  cmp eax, 8
+== func 004EC790 len 421
+    004EC91A  push 8
+== func 004ED900 len 834
+    004EDA8D  cmp ebx, 8
+    004EDAA4  cmp edx, 8
+== func 004F8770 len 240
+    004F8770  sub esp, 0x20
+    004F8817  add esp, 0x20
+    004F88A3  add esp, 0x20
+    004F88AC  add esp, 0x20
+== func 004F96E0 len 119
+    004F9794  cmp eax, 8
+    004F9847  cmp edi, 8
+== func 004FA0F0 len 43
+    004FA149  cmp edi, 8
+== func 004FA160 len 224
+    004FA1C4  cmp esi, 8
+    004FA41D  cmp eax, 8
+    004FA43E  add esp, 0x20
+== func 004FF060 len 489
+    004FF571  cmp esi, 8
+== func 004FFF50 len 681
+    004FFFEE  mov dword ptr [esp + 0x38], 7
+    00500618  push 8
+    005006E2  cmp ebx, 8
+== func 00503240 len 386
+    005035FA  push 8
+    0050369A  push 8
+    00503723  push 8
+== func 00505F40 len 87
+    00505F40  sub esp, 0x20
+    00506056  add esp, 0x20
+== func 005069F0 len 169
+    005069F0  sub esp, 0x20
+    00506C23  add esp, 0x20
+== func 00507520 len 109
+    00507520  sub esp, 0x20
+    0050765E  add esp, 0x20
+    00507673  add esp, 0x20
+== func 00507FC0 len 53
+    0050802F  cmp esi, 8
+== func 00508240 len 28
+    0050827E  cmp esi, 8
+== func 00508330 len 194
+    00508345  sub esp, 0x20
+== func 00508C50 len 144
+    00508C65  sub esp, 0x20
+== func 00520B60 len 648
+    00520D23  test ah, 0x20
+    00520D49  test ah, 0x20
+    00520D5C  test ah, 0x20
+== func 00528AA0 len 88
+    00528B87  cmp ebx, 7
+    00528BB4  cmp ebx, 7
+== func 00531B80 len 1850
+    00532170  add edi, 0x20
+== func 00533F80 len 1012
+    0053450B  push 8
+    00534639  push 8
+    00534686  push 8
+== func 00536A50 len 174
+    00536BDD  or eax, 0x20
+== func 00536C80 len 257
+    00536ECC  test bl, 0x20
+    00536F0C  push 8
+    00536F24  push 8
+    00536F36  push 8
+== func 0053BC60 len 72
+    0053BC6B  sub esp, 0x20
+    0053BD5D  add esp, 0x20
+    0053BD74  add esp, 0x20
+== func 005470D0 len 57
+    00547116  add esp, 0x20
+== func 005932B0 len 382
+    00593556  cmp cl, 0x20
+    00593565  cmp cl, 0x20
+    005935F4  mov byte ptr [esp + 0xe0], 7
+    00593754  cmp eax, 8
+== func 005937E0 len 220
+    00593A62  cmp edi, 8
+== func 00593AC0 len 1042
+    0059411F  mov byte ptr [esp + 0x7d], 0x20
+    005942E2  mov byte ptr [esp + 0xc4], 7

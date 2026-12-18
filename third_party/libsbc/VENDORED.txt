@@ -1,0 +1,5 @@
+google/libsbc (Apache-2.0), upstream commit 6e505650145c9973d08a0bdd5e5f5e1914305e40
+(https://github.com/google/libsbc), only the files the plugin builds.
+
+Changed for Better MTX: src/sbc.c, see local-changes.patch (encoder scale factors / bit allocation
+for the DualShock 4 speaker). Built with ../../plugin/src/sbc_msvc.h force-included for MSVC.

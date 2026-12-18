@@ -1,0 +1,94 @@
+#pragma once
+#include <array>
+#include <string>
+
+// The 20 game actions, in the order of the game's gp0..gp19 / k0..k19 slots
+// (traced from MTX.exe 0x5F6AC3 and Config.exe's dialog table).
+enum Action {
+    ReleaseShocks, CompressShocks, SteerLeft, SteerRight,
+    CamUp, CamDown, CamLeft, CamRight,
+    Compress, Trick1, Brake, Trick2, Start, Camera,
+    RotateLeft, RotateRight, Clutch, Accelerate, LeftThumb, RightThumb,
+    ActionCount
+};
+
+struct Config {
+    std::string gameDir;
+    bool splitPlayers = false;     // false: every controller drives player 1 (last used wins)
+    bool disconnectPopup = true;   // [Controls] DisconnectPopup: pause with the game's warning box when the controller goes
+    float stickDeadzone = 0.12f;
+    float triggerThreshold = 0.20f;
+    bool analogTriggers = true;            // trigger travel -> PS2 pressure bytes
+    bool engineRumble = true;              // engine vibration from throttle/revs
+    float engineRumbleScale = 1.0f;
+    float engineIdle = 0.0f;               // idle vibration, 0 = none, 1 = strong
+    unsigned lightbarColor = 0xFFC800;     // default lightbar RGB (yellow)
+    bool lightbarBikeColor = true;         // follow the bike's colour when known
+
+    // DualShock 4 speaker (Bluetooth)
+    bool speakerEnable = true;
+    int speakerVolume = 0x4B;              // controller speaker volume 0..79
+    float speakerGain = 1.0f;
+    float speakerVoice = 1.0f, speakerUI = 0.8f, speakerEngine = 1.0f;
+    std::string buttonPrompts = "auto";  // auto | playstation | xbox | keyboard
+    std::array<int, ActionCount> codes{};   // game control codes for the PC config slots (virtual pad)
+    std::array<int, 12> ps2Map{};            // PS2Button -> VirtualButton (or -1)
+    std::string layout = "triggers";        // triggers | xbox | ps2 (see config.cpp)
+
+    // Haptics (all controllers)
+    bool rumble = true;                     // grip motors at all
+    float rumbleScale = 1.0f;
+    bool adaptiveTriggers = true;           // DualSense
+    bool triggerRumble = true;              // Xbox impulse triggers
+    float triggerRumbleScale = 0.6f;
+    bool xboxEngineTriggers = true;         // engine pulses on the gas trigger
+    bool xboxTerrainTriggers = true;        // terrain / bumps / sliding on both triggers
+    bool xboxLandingTriggers = true;        // landing + crash kicks on the triggers
+    bool brakeGrind = true;                 // brake grinding (Xbox: LT; no trigger motors: big motor)
+    bool groundRumble = true;               // controllers without trigger motors: ground + landings on the big motor
+
+    // Lightbar per controller (lightbarColor/lightbarBikeColor above are the DualShock 4's)
+    bool ds4Lightbar = true;
+    bool ds5Lightbar = true;
+    unsigned ds5LightbarColor = 0xFFC800;
+    bool ds5LightbarBikeColor = true;
+
+    // Display
+    std::string windowMode = "windowed";    // fullscreen | windowed | borderless
+    int gameBrightness = 100;               // 50..150 %
+    int uiBrightness = 100;
+    bool uiKeep43 = true;                   // [Display] UI4x3: 2D UI keeps 4:3 proportions on wide screens
+
+    // Discord Rich Presence
+    bool discordEnable = true;
+    std::string discordAppId;               // Discord application ID (developer portal); empty = off
+    bool discordShowTrack = true;
+    bool discordSmallIcons = true;
+};
+
+// PS2 DualShock 2 buttons, in the order used for Config::ps2Map.
+enum PS2Button { PS2_Cross, PS2_Circle, PS2_Square, PS2_Triangle, PS2_L1, PS2_R1, PS2_L2, PS2_R2,
+                 PS2_Select, PS2_Start, PS2_L3, PS2_R3, PS2_COUNT };
+const char* PS2ButtonName(int b);
+
+// What the PC build's gameplay reads from its pad packet (Xbox-style roles, see patches.cpp).
+enum GameInput { GI_Cross /*Compress, menu accept*/, GI_Circle /*Trick 1*/, GI_Square /*Brake*/, GI_Triangle /*Trick 2*/,
+                 GI_L1 /*Clutch*/, GI_R1 /*Gas*/, GI_RotL, GI_RotR, GI_Select, GI_Start, GI_L3, GI_R3, GI_COUNT };
+enum class PadKind;
+bool UsesPS2Layout(PadKind kind);
+// The controller button (VirtualButton, or -1) that drives a game input on this kind of controller.
+// riding=false (menus): the PS2 layout maps one-to-one so Cross accepts and Circle goes back.
+int GameInputControl(PadKind kind, int gi, bool riding = true);
+
+extern Config g_cfg;
+
+// Reads BetterMTX.ini in dir (taking an MTXEnhanced.ini from before the rename over), creating it (defaults) or converting an older layout first.
+enum class SettingsResult { Existing, Created, Converted, Failed };
+SettingsResult LoadConfig(const std::string& dir);
+// Writes the whole settings file from c (game thread; used by the in-game settings menu).
+bool SaveConfig(const Config& c);
+// Re-reads g_cfg.layout into the number the controller thread uses.
+void ApplyLayout();
+// Folder for the settings/log: the game folder, or %LOCALAPPDATA%\BetterMTX for a game in Program Files.
+std::string SettingsDir(const std::string& gameDir);
+const char* ActionName(int a);

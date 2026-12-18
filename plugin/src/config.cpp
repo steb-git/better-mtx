@@ -1,0 +1,421 @@
+#include "config.h"
+
+#include <windows.h>
+
+#include <cmath>
+
+#include <atomic>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cctype>
+#include <cstring>
+
+#include "log.h"
+#include "names.h"
+#include "pads.h"   // PadKind, VirtualButton
+
+Config g_cfg;
+
+static const char* kButtonNames[VBTN_COUNT] = {
+    "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "L3", "R3", "Guide", "Touchpad",
+    "DPadUp", "DPadDown", "DPadLeft", "DPadRight",
+};
+const char* VirtualButtonName(int b) { return kButtonNames[b]; }
+
+static bool FileThere(const std::string& p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+// Until 1.2.0 the files were MTXEnhanced.*: take the settings (and their backups) and the registry backup over
+// once, so an update keeps the player's choices and uninstall can still restore the controller settings.
+static void TakeOverOldFiles(const std::string& dir) {
+    static const char* kTails[] = {".ini", ".ini.v1-backup", ".ini.v2-backup", ".ini.v3-backup", ".ini.v4-backup",
+                                   ".ini.v5-backup", ".ini.v6-backup", ".ini.v7-backup", ".regbackup.txt"};
+    for (const char* t : kTails) {
+        std::string from = dir + "\\" BMTX_OLD_FILE + t, to = dir + "\\" BMTX_FILE + t;
+        if (FileThere(from) && !FileThere(to)) MoveFileA(from.c_str(), to.c_str());
+    }
+}
+
+// Settings/log/backup live next to the game, unless the game is under Program Files (not writable
+// without admin; Windows would silently redirect the files to VirtualStore). Then: %LOCALAPPDATA%\BetterMTX.
+// A BetterMTX.ini placed in the game folder by hand always wins.
+std::string SettingsDir(const std::string& gameDir) {
+    if (FileThere(gameDir + "\\" BMTX_FILE ".ini") || FileThere(gameDir + "\\" BMTX_OLD_FILE ".ini")) {
+        TakeOverOldFiles(gameDir);
+        return gameDir;
+    }
+    // MTX is 32-bit: under WOW64 %ProgramFiles% is the (x86) folder, the 64-bit one is %ProgramW6432%.
+    char pf[MAX_PATH] = {}, pf86[MAX_PATH] = {}, pf64[MAX_PATH] = {}, local[MAX_PATH] = {};
+    GetEnvironmentVariableA("ProgramFiles", pf, MAX_PATH);
+    GetEnvironmentVariableA("ProgramFiles(x86)", pf86, MAX_PATH);
+    GetEnvironmentVariableA("ProgramW6432", pf64, MAX_PATH);
+    auto under = [&](const char* root) {
+        size_t n = std::strlen(root);
+        return n && !_strnicmp(gameDir.c_str(), root, n) && (gameDir[n] == '\\' || gameDir[n] == 0);
+    };
+    if (!under(pf) && !under(pf86) && !under(pf64)) { TakeOverOldFiles(gameDir); return gameDir; }
+    if (!GetEnvironmentVariableA("LOCALAPPDATA", local, MAX_PATH)) return gameDir;
+    std::string d = std::string(local) + "\\" BMTX_FILE, old = std::string(local) + "\\" BMTX_OLD_FILE;
+    if (!FileThere(d) && FileThere(old)) MoveFileA(old.c_str(), d.c_str());   // the whole folder, logs included
+    CreateDirectoryA(d.c_str(), nullptr);
+    TakeOverOldFiles(d);
+    return d;
+}
+
+static const char* kActionNames[ActionCount] = {
+    "ReleaseShocks", "CompressShocks", "SteerLeft", "SteerRight",
+    "CamUp", "CamDown", "CamLeft", "CamRight",
+    "Compress", "Trick1", "Brake", "Trick2", "Start", "Camera",
+    "RotateLeft", "RotateRight", "Clutch", "Accelerate", "LeftThumb", "RightThumb",
+};
+
+// Defaults. Axis actions name a stick axis; the game reads both directions from one code.
+static const char* kDefaults[ActionCount] = {
+    "LeftY", "LeftY", "LeftX", "LeftX",
+    "RightY", "RightY", "RightX", "RightX",
+    "A", "X", "LT", "B", "Start", "Back",
+    "LB", "RB", "Y", "RT", "L3", "R3",
+};
+
+const char* ActionName(int a) { return kActionNames[a]; }
+
+static const char* kPS2Names[PS2_COUNT] = {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
+                                           "Select", "Start", "L3", "R3"};
+static const char* kPS2Defaults[PS2_COUNT] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "L3", "R3"};
+const char* PS2ButtonName(int b) { return kPS2Names[b]; }
+
+// Layout as a number: read by the SDL thread too, while the settings menu may change g_cfg.layout (game thread).
+static std::atomic<int> g_layoutId{0};   // 0 triggers, 1 xbox, 2 ps2
+void ApplyLayout() { g_layoutId = g_cfg.layout == "ps2" ? 2 : g_cfg.layout == "xbox" ? 1 : 0; }
+bool UsesPS2Layout(PadKind) { return g_layoutId == 2; }
+
+int GameInputControl(PadKind kind, int gi, bool riding) {
+    if (UsesPS2Layout(kind)) {
+        // PS2 controls (manual + tutorial text): Cross gas, Square brake, Circle/Triangle tricks, L2/R2 rotate.
+        static const int kFromPS2[GI_COUNT] = {
+            PS2_R1, PS2_Circle, PS2_Square, PS2_Triangle, PS2_L1, PS2_Cross, PS2_L2, PS2_R2,
+            PS2_Select, PS2_Start, PS2_L3, PS2_R3};
+        int ps2 = kFromPS2[gi];
+        if (!riding && gi == GI_Cross) ps2 = PS2_Cross;
+        if (!riding && gi == GI_R1) ps2 = PS2_R1;
+        return g_cfg.ps2Map[ps2];
+    }
+    if (g_cfg.layout == "xbox") {
+        // Original PC/Xbox layout: RT gas, LT clutch, X brake, LB/RB rotate.
+        static const int kXbox[GI_COUNT] = {VBTN_A, VBTN_B, VBTN_X, VBTN_Y, VBTN_LT, VBTN_RT, VBTN_LB, VBTN_RB,
+                                            VBTN_BACK, VBTN_START, VBTN_L3, VBTN_R3};
+        return kXbox[gi];
+    }
+    // Trigger layout (default): RT gas, LT brake, X/Square clutch, LB/RB rotate; face buttons as in menus.
+    static const int kTriggers[GI_COUNT] = {VBTN_A, VBTN_B, VBTN_LT, VBTN_Y, VBTN_X, VBTN_RT, VBTN_LB, VBTN_RB,
+                                            VBTN_BACK, VBTN_START, VBTN_L3, VBTN_R3};
+    return kTriggers[gi];
+}
+
+static int ButtonForName(const char* s) {
+    if (!_stricmp(s, "None")) return -1;
+    for (int b = 0; b < VBTN_COUNT; ++b)
+        if (!_stricmp(s, VirtualButtonName(b))) return b;
+    return -2;
+}
+
+// Control names -> game codes for our virtual device layout (see pads.h).
+static int CodeForControl(const char* s) {
+    struct { const char* n; int code; } axes[] = {
+        {"LeftX", 1}, {"LeftY", 2}, {"RightX", 6}, {"RightY", 7},
+        {"PovX", 4}, {"PovY", 5}, {"None", 0},
+    };
+    for (auto& a : axes)
+        if (!_stricmp(s, a.n)) return a.code;
+    for (int b = 0; b < VBTN_COUNT; ++b)
+        if (!_stricmp(s, VirtualButtonName(b))) return 11 + b;
+    return -1;
+}
+
+static std::string Ini() { return g_cfg.gameDir + "\\" BMTX_FILE ".ini"; }
+
+// Built-in Discord application ID for releases ("MTX Mototrax" app).
+static const char* kDiscordAppId = "1583483061302206514";
+
+static std::string ReadStr(const char* sec, const char* key, const char* def) {
+    char buf[128];
+    GetPrivateProfileStringA(sec, key, def, buf, sizeof buf, Ini().c_str());
+    return buf;
+}
+static float ReadF(const char* sec, const char* key, float def) {
+    char d[32];
+    std::snprintf(d, sizeof d, "%g", def);
+    return (float)std::atof(ReadStr(sec, key, d).c_str());
+}
+static bool ReadB(const char* sec, const char* key, bool def) {
+    return GetPrivateProfileIntA(sec, key, def ? 1 : 0, Ini().c_str()) != 0;
+}
+
+static int ReadI(const char* sec, const char* key, int def) { return GetPrivateProfileIntA(sec, key, def, Ini().c_str()); }
+
+static unsigned ParseColor(const std::string& v, unsigned def) {
+    const char* p = v.c_str();
+    while (*p == ' ' || *p == '#') ++p;
+    char* end = nullptr;
+    unsigned long rgb = std::strtoul(p, &end, 16);
+    if (end == p || rgb > 0xFFFFFF) { Log("config: bad colour '%s', using %06X", v.c_str(), def); return def; }
+    return (unsigned)rgb;
+}
+
+static std::string Lower(std::string s) {
+    for (auto& ch : s) ch = (char)std::tolower((unsigned char)ch);
+    return s;
+}
+
+static void ReadPS2Map(const char* sec) {
+    for (int b = 0; b < PS2_COUNT; ++b) {
+        std::string v = ReadStr(sec, kPS2Names[b], kPS2Defaults[b]);
+        int vb = ButtonForName(v.c_str());
+        if (vb == -2) {
+            Log("config: unknown control '%s' for %s, using %s", v.c_str(), kPS2Names[b], kPS2Defaults[b]);
+            vb = ButtonForName(kPS2Defaults[b]);
+        }
+        g_cfg.ps2Map[b] = vb;
+    }
+}
+
+// Settings file version 1 (single [Input]/[Haptics]/[Lightbar]/[Speaker] layout): read once to convert.
+static void LoadV1() {
+    g_cfg.splitPlayers = ReadB("Input", "SplitPlayers", false);
+    g_cfg.stickDeadzone = ReadF("Input", "StickDeadzone", 0.12f);
+    g_cfg.triggerThreshold = ReadF("Input", "TriggerThreshold", 0.20f);
+    g_cfg.analogTriggers = ReadB("Input", "AnalogTriggers", true);
+    g_cfg.buttonPrompts = Lower(ReadStr("Interface", "ButtonPrompts", "auto"));
+    g_cfg.rumbleScale = ReadF("Haptics", "RumbleScale", 1.0f);
+    g_cfg.adaptiveTriggers = ReadB("Haptics", "AdaptiveTriggers", true);
+    g_cfg.triggerRumble = ReadB("Haptics", "TriggerRumble", true);
+    g_cfg.triggerRumbleScale = ReadF("Haptics", "TriggerRumbleScale", 0.6f);
+    g_cfg.engineRumble = ReadB("Haptics", "EngineRumble", true);
+    g_cfg.engineRumbleScale = ReadF("Haptics", "EngineRumbleScale", 1.0f);
+    g_cfg.engineIdle = ReadF("Haptics", "EngineIdle", 0.0f);
+    g_cfg.lightbarColor = ParseColor(ReadStr("Lightbar", "Color", "FFC800"), 0xFFC800);
+    g_cfg.lightbarBikeColor = ReadB("Lightbar", "BikeColor", true);
+    g_cfg.ds5LightbarColor = g_cfg.lightbarColor;
+    g_cfg.ds5LightbarBikeColor = g_cfg.lightbarBikeColor;
+    g_cfg.layout = Lower(ReadStr("Mapping", "Layout", "triggers"));
+    g_cfg.speakerEnable = ReadB("Speaker", "Enable", true);
+    g_cfg.speakerVolume = ReadI("Speaker", "Volume", 0x4B);
+    g_cfg.speakerGain = ReadF("Speaker", "Gain", 1.0f);
+    g_cfg.speakerVoice = ReadF("Speaker", "Announcer", 1.0f);
+    g_cfg.speakerUI = ReadF("Speaker", "MenuSounds", 0.8f);
+    g_cfg.speakerEngine = ReadF("Speaker", "Engine", 0.6f);
+    ReadPS2Map("Mapping");
+    g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 100);
+    g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 100);
+}
+
+static void LoadV2() {
+    g_cfg.windowMode = Lower(ReadStr("Display", "WindowMode", "windowed"));
+    g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 100);
+    g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 100);
+    g_cfg.buttonPrompts = Lower(ReadStr("Display", "ButtonPrompts", "auto"));
+    g_cfg.uiKeep43 = ReadB("Display", "UI4x3", true);
+
+    g_cfg.layout = Lower(ReadStr("Controls", "Layout", "triggers"));
+    g_cfg.splitPlayers = ReadB("Controls", "SplitPlayers", false);
+    g_cfg.disconnectPopup = ReadB("Controls", "DisconnectPopup", true);
+    g_cfg.stickDeadzone = ReadF("Controls", "StickDeadzone", 0.12f);
+    g_cfg.triggerThreshold = ReadF("Controls", "TriggerThreshold", 0.20f);
+    g_cfg.analogTriggers = ReadB("Controls", "AnalogTriggers", true);
+    ReadPS2Map("PS2Layout");
+
+    g_cfg.rumble = ReadB("Vibration", "Rumble", true);
+    g_cfg.rumbleScale = ReadF("Vibration", "RumbleStrength", 1.0f);
+    g_cfg.engineRumble = ReadB("Vibration", "EngineBuzz", true);
+    g_cfg.engineRumbleScale = ReadF("Vibration", "EngineBuzzStrength", 1.0f);
+    g_cfg.engineIdle = ReadF("Vibration", "IdleBuzz", 0.0f);
+    g_cfg.groundRumble = ReadB("Vibration", "GroundRumble", true);
+    g_cfg.brakeGrind = ReadB("Vibration", "BrakeGrind", true);
+
+    g_cfg.triggerRumble = ReadB("Xbox", "ImpulseTriggers", true);
+    g_cfg.triggerRumbleScale = ReadF("Xbox", "TriggerStrength", 0.6f);
+    g_cfg.xboxEngineTriggers = ReadB("Xbox", "EngineOnTriggers", true);
+    g_cfg.xboxTerrainTriggers = ReadB("Xbox", "TerrainOnTriggers", true);
+    g_cfg.xboxLandingTriggers = ReadB("Xbox", "LandingKicks", true);
+    if (ReadStr("Xbox", "BrakeGrind", "").size()) g_cfg.brakeGrind = ReadB("Xbox", "BrakeGrind", true);
+
+    g_cfg.ds4Lightbar = ReadB("DualShock4", "Lightbar", true);
+    g_cfg.lightbarColor = ParseColor(ReadStr("DualShock4", "LightbarColor", "FFC800"), 0xFFC800);
+    g_cfg.lightbarBikeColor = ReadB("DualShock4", "BikeColor", true);
+    g_cfg.speakerEnable = ReadB("DualShock4", "Speaker", true);
+    g_cfg.speakerVolume = ReadI("DualShock4", "SpeakerVolume", 0x4B);
+    g_cfg.speakerGain = ReadF("DualShock4", "SpeakerGain", 1.0f);
+    g_cfg.speakerVoice = ReadF("DualShock4", "Announcer", 1.0f);
+    g_cfg.speakerUI = ReadF("DualShock4", "MenuSounds", 0.8f);
+    g_cfg.speakerEngine = ReadF("DualShock4", "EngineSound", 1.0f);
+
+    g_cfg.adaptiveTriggers = ReadB("DualSense", "AdaptiveTriggers", true);
+    g_cfg.ds5Lightbar = ReadB("DualSense", "Lightbar", true);
+    g_cfg.ds5LightbarColor = ParseColor(ReadStr("DualSense", "LightbarColor", "FFC800"), 0xFFC800);
+    g_cfg.ds5LightbarBikeColor = ReadB("DualSense", "BikeColor", true);
+
+    g_cfg.discordEnable = ReadB("Discord", "Enable", true);
+    g_cfg.discordAppId = ReadStr("Discord", "ApplicationID", kDiscordAppId);
+    if (g_cfg.discordAppId.empty()) g_cfg.discordAppId = kDiscordAppId;
+    g_cfg.discordShowTrack = ReadB("Discord", "ShowTrack", true);
+    g_cfg.discordSmallIcons = ReadB("Discord", "SmallIcons", true);
+}
+
+static std::string F(float v) { char b[32]; std::snprintf(b, sizeof b, "%.2f", v); return b; }
+static std::string B(bool v) { return v ? "1" : "0"; }
+static std::string Hex(unsigned v) { char b[16]; std::snprintf(b, sizeof b, "%06X", v); return b; }
+
+// Writes the whole settings file (version 8) from a Config (g_cfg, or the settings menu's copy).
+static bool WriteIni(const Config& c = g_cfg) {
+    std::string s =
+        "; " BMTX_NAME " settings. 1 = on, 0 = off. Delete this file to get the defaults back.\n"
+        "; Easiest: change them in the game, Options > " BMTX_NAME " (saved here straight away).\n"
+        "; Edits made here take effect the next time you start the game.\n"
+        "[" BMTX_FILE "]\nVersion=8\n\n"
+        "[Display]\n"
+        "; fullscreen = the game's own exclusive fullscreen; windowed = a window with a title bar, sized to fit\n"
+        "; your screen; borderless = a borderless window covering the whole screen\n"
+        "WindowMode=" + c.windowMode + "\n"
+        "; Brightness in percent, 50-150 (100 = normal). Game = the 3D world, UI = menus, HUD and text.\n"
+        "GameBrightness=" + std::to_string(c.gameBrightness) + "\n"
+        "UIBrightness=" + std::to_string(c.uiBrightness) + "\n"
+        "; Button icons: auto (PlayStation icons if a Sony controller is connected, else Xbox), playstation,\n"
+        "; xbox, keyboard (the game's original key names)\n"
+        "ButtonPrompts=" + c.buttonPrompts + "\n"
+        "; 1 = menus, HUD and text keep their 4:3 shape in the middle of a wide screen (the 3D world and\n"
+        ";     full-screen backgrounds still fill it); 0 = stretched to the whole width like the original\n"
+        "UI4x3=" + B(c.uiKeep43) + "\n\n"
+        "; ---------------- All controllers ----------------\n"
+        "[Controls]\n"
+        "; triggers = RT gas, LT brake/reverse, A/Cross compress, B/Circle trick 1, Y/Triangle trick 2,\n"
+        ";            X/Square clutch, LB/RB rotate\n"
+        "; xbox     = the original PC/Xbox layout (RT gas, LT clutch, X brake)\n"
+        "; ps2      = PlayStation 2 positions, see [PS2Layout]\n"
+        "Layout=" + c.layout + "\n"
+        "; 0 = every controller drives player 1 (whichever you touched last), 1 = one controller per player\n"
+        "SplitPlayers=" + B(c.splitPlayers) + "\n"
+        "; 1 = when the controller you play with disconnects, the game pauses with a warning until you reconnect one\n"
+        ";     (any button) or press a key to go on with the keyboard and mouse\n"
+        "DisconnectPopup=" + B(c.disconnectPopup) + "\n"
+        "StickDeadzone=" + F(c.stickDeadzone) + "\n"
+        "TriggerThreshold=" + F(c.triggerThreshold) + "\n"
+        "; Pass how far you pull the triggers to the game (smooth throttle and brake)\n"
+        "AnalogTriggers=" + B(c.analogTriggers) + "\n\n"
+        "[Vibration]\n"
+        "; Grip motors: crashes, landings and other game rumble\n"
+        "Rumble=" + B(c.rumble) + "\n"
+        "RumbleStrength=" + F(c.rumbleScale) + "\n"
+        "; Engine buzz while you are on the gas. Xbox One/Series: in the gas trigger instead (see [Xbox]);\n"
+        "; controllers without trigger motors: the big motor; DualShock 4 / DualSense: a light buzz\n"
+        "EngineBuzz=" + B(c.engineRumble) + "\n"
+        "EngineBuzzStrength=" + F(c.engineRumbleScale) + "\n"
+        "; Buzz at idle too (0 = none, saves battery; 1 = strong)\n"
+        "IdleBuzz=" + F(c.engineIdle) + "\n"
+        "; Controllers without trigger motors (generic, Switch, Xbox 360): bumps, ground and landings on the big motor\n"
+        "GroundRumble=" + B(c.groundRumble) + "\n"
+        "; Brakes grind: Xbox One/Series in the brake trigger, controllers without trigger motors on the big motor\n"
+        "BrakeGrind=" + B(c.brakeGrind) + "\n\n"
+        "; ---------------- Xbox One / Series controllers ----------------\n"
+        "[Xbox]\n"
+        "; Impulse triggers (the small motors inside LT and RT). The grip motors then only carry the game's\n"
+        "; own rumble (crashes, hard landings); 0 = use the big motor like other controllers\n"
+        "ImpulseTriggers=" + B(c.triggerRumble) + "\n"
+        "TriggerStrength=" + F(c.triggerRumbleScale) + "\n"
+        "; Gas trigger buzzes with the engine while pressed (follows how far you press and the revs)\n"
+        "EngineOnTriggers=" + B(c.xboxEngineTriggers) + "\n"
+        "; Ground texture, bumps and sliding in the gas and brake triggers\n"
+        "TerrainOnTriggers=" + B(c.xboxTerrainTriggers) + "\n"
+        "; Kicks in the triggers on landings and crashes\n"
+        "LandingKicks=" + B(c.xboxLandingTriggers) + "\n\n"
+        "; ---------------- DualShock 4 ----------------\n"
+        "[DualShock4]\n"
+        "Lightbar=" + B(c.ds4Lightbar) + "\n"
+        "; Default colour as RRGGBB; BikeColor=1 switches to your bike maker's colour when known\n"
+        "LightbarColor=" + Hex(c.lightbarColor) + "\n"
+        "BikeColor=" + B(c.lightbarBikeColor) + "\n"
+        "; Controller speaker (Bluetooth only): menu sounds first, then your engine (quieter while a menu sound\n"
+        "; plays). Announcer = the race announcer (rider and mission voice lines are never on the speaker)\n"
+        "Speaker=" + B(c.speakerEnable) + "\n"
+        "; Speaker volume 0-79\n"
+        "SpeakerVolume=" + std::to_string(c.speakerVolume) + "\n"
+        "SpeakerGain=" + F(c.speakerGain) + "\n"
+        "; Level of each kind of sound on the speaker, 0 = not on the speaker\n"
+        "Announcer=" + F(c.speakerVoice) + "\n"
+        "MenuSounds=" + F(c.speakerUI) + "\n"
+        "EngineSound=" + F(c.speakerEngine) + "\n\n"
+        "; ---------------- DualSense ----------------\n"
+        "[DualSense]\n"
+        "; Trigger resistance and vibration on the gas and brake triggers\n"
+        "AdaptiveTriggers=" + B(c.adaptiveTriggers) + "\n"
+        "Lightbar=" + B(c.ds5Lightbar) + "\n"
+        "LightbarColor=" + Hex(c.ds5LightbarColor) + "\n"
+        "BikeColor=" + B(c.ds5LightbarBikeColor) + "\n\n"
+        "; ---------------- Discord ----------------\n"
+        "[Discord]\n"
+        "; Show what you are doing in the game on your Discord profile (mode, track, time). Discord must be\n"
+        "; running on this PC. ApplicationID: empty = the built-in MTX Mototrax app; or your own app's ID.\n"
+        "Enable=" + B(c.discordEnable) + "\n"
+        "ApplicationID=" + (c.discordAppId == kDiscordAppId ? std::string() : c.discordAppId) + "\n"
+        "ShowTrack=" + B(c.discordShowTrack) + "\n"
+        "; small icon next to the logo showing what you are doing (racing, free ride, menus, PDA, paused ...)\n"
+        "SmallIcons=" + B(c.discordSmallIcons) + "\n\n"
+        "; ---------------- PS2 layout (Layout=ps2) ----------------\n"
+        "[PS2Layout]\n"
+        "; Cross gas, Square brake, Circle/Triangle tricks, L1 clutch, R1 compress, L2/R2 rotate.\n"
+        "; Each PS2 button below is pressed with this control on your controller:\n"
+        "; A B X Y LB RB LT RT Back Start L3 R3 Guide Touchpad, or None (A/B/X/Y = Cross/Circle/Square/Triangle)\n";
+    for (int b = 0; b < PS2_COUNT; ++b) {
+        int vb = c.ps2Map[b];
+        s += std::string(kPS2Names[b]) + "=" + (vb >= 0 ? VirtualButtonName(vb) : "None") + "\n";
+    }
+    // Write a temp file and swap it in, so a failed write never leaves a truncated settings file.
+    std::string tmp = Ini() + ".tmp";
+    FILE* f = std::fopen(tmp.c_str(), "w");
+    if (!f) { Log("config: cannot write %s (errno %d)", tmp.c_str(), errno); return false; }
+    bool ok = std::fputs(s.c_str(), f) >= 0;
+    ok = std::fclose(f) == 0 && ok;
+    if (ok && !MoveFileExA(tmp.c_str(), Ini().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        Log("config: cannot replace %s (error %lu)", Ini().c_str(), GetLastError());
+        ok = false;
+    }
+    if (!ok) { Log("config: writing settings failed"); DeleteFileA(tmp.c_str()); }
+    return ok;
+}
+
+bool SaveConfig(const Config& c) { return WriteIni(c); }
+
+SettingsResult LoadConfig(const std::string& gameDir) {
+    g_cfg.gameDir = gameDir;
+    SettingsResult result = SettingsResult::Existing;
+    bool exists = GetFileAttributesA(Ini().c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (!exists) {
+        for (int b = 0; b < PS2_COUNT; ++b) g_cfg.ps2Map[b] = ButtonForName(kPS2Defaults[b]);
+        if (WriteIni()) { Log("config: created %s", Ini().c_str()); result = SettingsResult::Created; }
+        else result = SettingsResult::Failed;
+    } else if (int ver = ReadI(BMTX_FILE, "Version", ReadI(BMTX_OLD_FILE, "Version", 1)); ver < 8) {   // section renamed in 1.2
+        // Older layout: keep the player's choices and rewrite the file so it lists every current option.
+        if (ver < 2) LoadV1(); else LoadV2();
+        // 1.2.0: Announcer = the announcer only (voice lines are never on the speaker), so back on; EngineSound
+        // default 0.6 -> 1.0 (only when still at the old default).
+        if (g_cfg.speakerVoice <= 0.0f) g_cfg.speakerVoice = 1.0f;
+        if (std::fabs(g_cfg.speakerEngine - 0.6f) < 0.01f) g_cfg.speakerEngine = 1.0f;
+        std::string bak = Ini() + (ver < 2 ? ".v1-backup" : ver < 3 ? ".v2-backup" : ver < 4 ? ".v3-backup" : ver < 5 ? ".v4-backup" : ver < 6 ? ".v5-backup" : ver < 7 ? ".v6-backup" : ".v7-backup");
+        CopyFileA(Ini().c_str(), bak.c_str(), TRUE);   // never overwrite an earlier backup
+        if (!WriteIni()) {
+            // Could not convert (read-only file, locked folder): keep the old file's values for this session.
+            Log("config: kept the old settings layout for now");
+            ApplyLayout();
+            for (int a = 0; a < ActionCount; ++a) g_cfg.codes[a] = CodeForControl(kDefaults[a]);
+            return SettingsResult::Failed;
+        }
+        Log("config: updated settings file to version 8 (old file: %s)", bak.c_str());
+        result = SettingsResult::Converted;
+    }
+    LoadV2();
+    // A current file from before the rename ([MTXEnhanced] section): same values, rewritten under the new name.
+    if (result == SettingsResult::Existing && ReadI(BMTX_FILE, "Version", 0) == 0 && WriteIni())
+        Log("config: settings file renamed to " BMTX_FILE ".ini, values kept");
+    ApplyLayout();
+    for (int a = 0; a < ActionCount; ++a) g_cfg.codes[a] = CodeForControl(kDefaults[a]);
+    return result;
+}

@@ -1,0 +1,41 @@
+diff --git a/src/sbc.c b/src/sbc.c
+index c23fff5..c758dfb 100644
+--- a/src/sbc.c
++++ b/src/sbc.c
+@@ -1062,13 +1062,20 @@ static void encode_frame(sbc_bits_t *bits,
+     int scale_factors[2][SBC_MAX_SUBBANDS];
+     unsigned mjoint = 0;
+ 
++    /* MTX Enhanced fix: in dual-channel mode each channel is processed on its
++     * own; the per-frame helpers loop over both channels unless told "mono". */
++    struct sbc_frame mono = *frame;
++    mono.mode = SBC_MODE_MONO;
++
+     if (frame->mode == SBC_MODE_JOINT_STEREO)
+         compute_scale_factors_js(frame, sb_samples, scale_factors, &mjoint);
++    else if (frame->mode == SBC_MODE_DUAL_CHANNEL)
++        compute_scale_factors(&mono, sb_samples, scale_factors);
+     else
+         compute_scale_factors(frame, sb_samples, scale_factors);
+ 
+     if (frame->mode == SBC_MODE_DUAL_CHANNEL)
+-        compute_scale_factors(frame, sb_samples + 1, scale_factors + 1);
++        compute_scale_factors(&mono, sb_samples + 1, scale_factors + 1);
+ 
+     /* --- Joint-Stereo mask --- */
+ 
+@@ -1094,9 +1101,11 @@ static void encode_frame(sbc_bits_t *bits,
+         for (int isb = 0; isb < nsubbands; isb++)
+             SBC_PUT_BITS("scale_factor", scale_factors[ich][isb], 4);
+ 
+-    compute_nbits(frame, scale_factors, nbits);
+-    if (frame->mode == SBC_MODE_DUAL_CHANNEL)
+-        compute_nbits(frame, scale_factors + 1, nbits + 1);
++    if (frame->mode == SBC_MODE_DUAL_CHANNEL) {
++        compute_nbits(&mono, scale_factors, nbits);
++        compute_nbits(&mono, scale_factors + 1, nbits + 1);
++    } else
++        compute_nbits(frame, scale_factors, nbits);
+ 
+     /* --- Coupling Joint-Stereo --- */
+ 

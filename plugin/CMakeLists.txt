@@ -1,0 +1,79 @@
+cmake_minimum_required(VERSION 3.20)
+project(BetterMTX VERSION 1.2.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+  message(FATAL_ERROR "MTX.exe is 32-bit: configure with -A Win32")
+endif()
+
+# SDL3 3.4.22 for Visual C++ (SDL3-devel-3.4.22-VC.zip from github.com/libsdl-org/SDL/releases), unpacked into deps/
+set(SDL3_ROOT "${CMAKE_SOURCE_DIR}/../deps/SDL3-3.4.22")
+
+add_library(BetterMTX SHARED
+  src/main.cpp
+  src/log.cpp
+  src/config.cpp
+  src/pads.cpp
+  src/haptics.cpp
+  src/dinput_wrap.cpp
+  src/patches.cpp
+  src/audio_hook.cpp
+  src/bikecolor.cpp src/terrain.cpp src/brightness.cpp src/settings_menu.cpp src/discord.cpp src/display.cpp
+  src/ds4_speaker.cpp src/watchdog.cpp src/unplug.cpp
+)
+
+# google/libsbc (Apache-2.0): SBC encoder for the DualShock 4 speaker
+set(LIBSBC_ROOT "${CMAKE_SOURCE_DIR}/../third_party/libsbc")   # vendored, with a local change (see VENDORED.txt)
+add_library(sbc STATIC "${LIBSBC_ROOT}/src/sbc.c" "${LIBSBC_ROOT}/src/bits.c")
+target_include_directories(sbc PUBLIC "${LIBSBC_ROOT}/include")
+set_property(TARGET sbc PROPERTY C_STANDARD 11)
+target_compile_options(sbc PRIVATE /experimental:c11atomics "/FI${CMAKE_SOURCE_DIR}/src/sbc_msvc.h")
+target_include_directories(BetterMTX PRIVATE "${SDL3_ROOT}/include")
+target_link_libraries(BetterMTX PRIVATE "${SDL3_ROOT}/lib/x86/SDL3.lib" dxguid winmm setupapi hid sbc)
+target_compile_definitions(BetterMTX PRIVATE MTXE_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX DIRECTINPUT_VERSION=0x0800 _CRT_SECURE_NO_WARNINGS)
+target_compile_options(BetterMTX PRIVATE /W4 /permissive-)
+set_target_properties(BetterMTX PROPERTIES SUFFIX ".asi")
+
+add_custom_command(TARGET BetterMTX POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_ROOT}/lib/x86/SDL3.dll" "$<TARGET_FILE_DIR:BetterMTX>/SDL3.dll")
+
+add_executable(harness test/harness.cpp)
+target_link_libraries(harness PRIVATE dinput8 dxguid)
+
+
+
+add_executable(speaker_test test/speaker_test.cpp src/ds4_speaker.cpp src/log.cpp)
+target_link_libraries(speaker_test PRIVATE setupapi hid winmm sbc)
+target_compile_definitions(speaker_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+
+add_executable(sbctest test/sbctest.cpp)
+target_link_libraries(sbctest PRIVATE sbc)
+
+add_executable(sbcbisect test/sbcbisect.c "${LIBSBC_ROOT}/src/bits.c")
+target_include_directories(sbcbisect PRIVATE "${LIBSBC_ROOT}/include" "${LIBSBC_ROOT}/src")
+set_property(TARGET sbcbisect PROPERTY C_STANDARD 11)
+target_compile_options(sbcbisect PRIVATE /experimental:c11atomics "/FI${CMAKE_SOURCE_DIR}/src/sbc_msvc.h")
+
+
+# Setup program shipped with the release
+add_executable(setup setup/setup.cpp src/config.cpp)
+set_target_properties(setup PROPERTIES OUTPUT_NAME "BetterMTX-Setup")
+target_compile_definitions(setup PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+target_compile_options(setup PRIVATE /W4 /permissive-)
+target_link_libraries(setup PRIVATE bcrypt shell32 ole32 advapi32 user32)
+
+add_executable(led_test test/led_test.cpp)
+target_link_libraries(led_test PRIVATE setupapi hid)
+
+add_executable(xbox_test test/xbox_test.cpp)
+target_include_directories(xbox_test PRIVATE "${SDL3_ROOT}/include")
+target_link_libraries(xbox_test PRIVATE "${SDL3_ROOT}/lib/x86/SDL3.lib")
+
+add_executable(padlist test/padlist.cpp)
+target_include_directories(padlist PRIVATE "${SDL3_ROOT}/include")
+target_link_libraries(padlist PRIVATE "${SDL3_ROOT}/lib/x86/SDL3.lib")
+
+# Optional local additions (not part of the project): plugin/local.cmake
+include("${CMAKE_SOURCE_DIR}/local.cmake" OPTIONAL)

@@ -1,0 +1,26 @@
+# Allow-list: only the project's own sources are tracked. Game files (exe, qb.pre, textures, scripts,
+# music), builds, downloads and local experiments stay out.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/plugin/
+!/tools/
+!/third_party/
+!/docs/
+!/release/
+
+# plugin: no build output, no local experiments
+/plugin/build/
+/plugin/local.cmake
+
+# tools: no environments, caches or one-off local scripts
+/tools/venv/
+__pycache__/
+*.pyc
+
+# release: only the files shipped as text in the zip
+/release/*
+!/release/README.txt
+!/release/LICENSES.txt
+!/release/Uninstall Better MTX.bat

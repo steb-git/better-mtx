@@ -1,0 +1,265 @@
+// In-game settings page: Options > Better MTX (Display, Controls, Vibration, Xbox, DualShock 4, DualSense).
+// The pages and their value lists are QB data written by Setup (tools\menu_settings.py, keep the two in step:
+// option names and list lengths). Values are list indexes; this file maps them to the settings.
+// All calls come from the game's script interpreter, i.e. the game thread.
+#include "settings_menu.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <string>
+
+#include "config.h"
+#include "discord.h"
+#include "display.h"
+#include "ds4_speaker.h"
+#include "log.h"
+#include "names.h"
+#include "pads.h"
+#include "patches.h"
+
+namespace {
+
+// ---- script parameter access (same CStruct helpers as brightness.cpp) ----------------------------
+using GetChecksum_t = bool(__fastcall*)(void* cstruct, void* edx, uint32_t name, uint32_t* out, int required);
+using GetInteger_t = bool(__fastcall*)(void* cstruct, void* edx, uint32_t name, int* out, int required);
+using AddInteger_t = void(__fastcall*)(void* cstruct, void* edx, uint32_t name, int value);
+const GetChecksum_t GetChecksum = (GetChecksum_t)0x411100;
+const GetInteger_t GetInteger = (GetInteger_t)0x410D80;
+const AddInteger_t AddInteger = (AddInteger_t)0x4121B0;
+constexpr uint32_t kValue = 0xE288A7CB;   // 'value'
+
+// QB name checksum: CRC-32 of the lower-case name without the final inversion.
+uint32_t Crc(const char* s) {
+    uint32_t c = 0xFFFFFFFFu;
+    for (; *s; ++s) {
+        c ^= (uint8_t)tolower((unsigned char)*s);
+        for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return c;
+}
+
+// ---- pending edits -------------------------------------------------------------------------------
+// The pages change g_edit only; MTXE_ApplySettings (run when a page is left with Done or Back, i.e. when the
+// Better MTX page comes back) copies the changes into the live settings, switches what needs switching
+// (window mode, button icons, Discord, layout, DS4 speaker) and saves the file. Nothing waits for a restart.
+Config g_edit;
+bool g_dirty = false;
+unsigned g_ds4Custom = 0, g_ds5Custom = 0;
+bool g_ready = false;
+
+const char* kWindow[] = {"windowed", "borderless", "fullscreen"};
+const char* kPrompts[] = {"auto", "playstation", "xbox", "keyboard"};
+const char* kLayout[] = {"triggers", "xbox", "ps2"};
+// Lightbar presets; index 9 = Custom (the colour from the settings file at start).
+const unsigned kColours[] = {0xFFC800, 0xFF6600, 0xFF0000, 0xFF3399, 0x8000FF, 0x0040FF, 0x00C8FF, 0x00FF40, 0xFFFFFF};
+constexpr int kColourCount = 10;
+
+int IndexOf(const char* const* list, int n, const std::string& s) {
+    for (int i = 0; i < n; ++i)
+        if (s == list[i]) return i;
+    return 0;
+}
+// 0 = Off, 1..15 = 10..150 %
+int PctGet(bool on, float scale) { return on ? std::clamp((int)std::lround(scale * 10.0f), 1, 15) : 0; }
+void PctSet(int v, bool& on, float& scale) { on = v > 0; if (v > 0) scale = v / 10.0f; }
+int LevelGet(float level) { return std::clamp((int)std::lround(level * 10.0f), 0, 15); }   // 0 = Off .. 1.5
+int ColourGet(unsigned c) {
+    for (int i = 0; i < 9; ++i)
+        if (kColours[i] == c) return i;
+    return 9;
+}
+unsigned ColourSet(int v, unsigned custom) { return v < 9 ? kColours[v] : custom; }
+
+struct Opt {
+    const char* name;
+    int count;   // entries in the QB list
+    int (*get)();
+    void (*set)(int);
+    uint32_t key = 0;
+};
+
+Opt g_opts[] = {
+    // Display
+    {"window_mode", 3, [] { return IndexOf(kWindow, 3, g_edit.windowMode); }, [](int v) { g_edit.windowMode = kWindow[v]; }},
+    {"button_icons", 4, [] { return IndexOf(kPrompts, 4, g_edit.buttonPrompts); }, [](int v) { g_edit.buttonPrompts = kPrompts[v]; }},
+    {"stretch_ui", 2, [] { return g_edit.uiKeep43 ? 0 : 1; }, [](int v) { g_edit.uiKeep43 = v == 0; }},
+    {"discord", 2, [] { return g_edit.discordEnable ? 1 : 0; },
+     [](int v) { g_edit.discordEnable = v != 0; }},
+    // Controls
+    {"layout", 3, [] { return IndexOf(kLayout, 3, g_edit.layout); }, [](int v) { g_edit.layout = kLayout[v]; }},
+    {"split_players", 2, [] { return g_edit.splitPlayers ? 1 : 0; }, [](int v) { g_edit.splitPlayers = v != 0; }},
+    {"stick_deadzone", 16, [] { return std::clamp((int)std::lround(g_edit.stickDeadzone * 50.0f), 0, 15); },
+     [](int v) { g_edit.stickDeadzone = v * 0.02f; }},
+    {"trigger_point", 10, [] { return std::clamp((int)std::lround(g_edit.triggerThreshold * 20.0f) - 1, 0, 9); },
+     [](int v) { g_edit.triggerThreshold = (v + 1) * 0.05f; }},
+    {"analog_triggers", 2, [] { return g_edit.analogTriggers ? 1 : 0; }, [](int v) { g_edit.analogTriggers = v != 0; }},
+    // Vibration
+    {"game_rumble", 16, [] { return PctGet(g_edit.rumble, g_edit.rumbleScale); }, [](int v) { PctSet(v, g_edit.rumble, g_edit.rumbleScale); }},
+    {"engine_buzz", 16, [] { return PctGet(g_edit.engineRumble, g_edit.engineRumbleScale); },
+     [](int v) { PctSet(v, g_edit.engineRumble, g_edit.engineRumbleScale); }},
+    {"idle_buzz", 11, [] { return std::clamp((int)std::lround(g_edit.engineIdle * 10.0f), 0, 10); }, [](int v) { g_edit.engineIdle = v / 10.0f; }},
+    {"ground_rumble", 2, [] { return g_edit.groundRumble ? 1 : 0; }, [](int v) { g_edit.groundRumble = v != 0; }},
+    {"brake_feel", 2, [] { return g_edit.brakeGrind ? 1 : 0; }, [](int v) { g_edit.brakeGrind = v != 0; }},
+    // Xbox
+    {"impulse_triggers", 16, [] { return PctGet(g_edit.triggerRumble, g_edit.triggerRumbleScale); },
+     [](int v) { PctSet(v, g_edit.triggerRumble, g_edit.triggerRumbleScale); }},
+    {"engine_trigger", 2, [] { return g_edit.xboxEngineTriggers ? 1 : 0; }, [](int v) { g_edit.xboxEngineTriggers = v != 0; }},
+    {"ground_triggers", 2, [] { return g_edit.xboxTerrainTriggers ? 1 : 0; }, [](int v) { g_edit.xboxTerrainTriggers = v != 0; }},
+    {"landing_kicks", 2, [] { return g_edit.xboxLandingTriggers ? 1 : 0; }, [](int v) { g_edit.xboxLandingTriggers = v != 0; }},
+    // DualShock 4
+    {"ds4_lightbar", 2, [] { return g_edit.ds4Lightbar ? 1 : 0; }, [](int v) { g_edit.ds4Lightbar = v != 0; }},
+    {"ds4_colour", kColourCount, [] { return ColourGet(g_edit.lightbarColor); }, [](int v) { g_edit.lightbarColor = ColourSet(v, g_ds4Custom); }},
+    {"ds4_bike_colour", 2, [] { return g_edit.lightbarBikeColor ? 1 : 0; }, [](int v) { g_edit.lightbarBikeColor = v != 0; }},
+    {"ds4_speaker", 2, [] { return g_edit.speakerEnable ? 1 : 0; }, [](int v) { g_edit.speakerEnable = v != 0; }},
+    {"ds4_volume", 11, [] { return std::clamp((int)std::lround(g_edit.speakerVolume * 10.0f / 79.0f), 0, 10); },
+     [](int v) { g_edit.speakerVolume = (int)std::lround(v * 7.9f); }},
+    {"ds4_menu_sounds", 16, [] { return LevelGet(g_edit.speakerUI); }, [](int v) { g_edit.speakerUI = v / 10.0f; }},
+    {"ds4_engine_sound", 16, [] { return LevelGet(g_edit.speakerEngine); }, [](int v) { g_edit.speakerEngine = v / 10.0f; }},
+    {"ds4_voices", 16, [] { return LevelGet(g_edit.speakerVoice); }, [](int v) { g_edit.speakerVoice = v / 10.0f; }},
+    // DualSense
+    {"ds5_adaptive", 2, [] { return g_edit.adaptiveTriggers ? 1 : 0; }, [](int v) { g_edit.adaptiveTriggers = v != 0; }},
+    {"ds5_lightbar", 2, [] { return g_edit.ds5Lightbar ? 1 : 0; }, [](int v) { g_edit.ds5Lightbar = v != 0; }},
+    {"ds5_colour", kColourCount, [] { return ColourGet(g_edit.ds5LightbarColor); },
+     [](int v) { g_edit.ds5LightbarColor = ColourSet(v, g_ds5Custom); }},
+    {"ds5_bike_colour", 2, [] { return g_edit.ds5LightbarBikeColor ? 1 : 0; }, [](int v) { g_edit.ds5LightbarBikeColor = v != 0; }},
+};
+
+Opt* Find(void* params) {
+    if (!g_ready || !params) return nullptr;
+    static const uint32_t kOpt = Crc("mtxe_opt");
+    uint32_t key = 0;
+    if (!GetChecksum(params, nullptr, kOpt, &key, 0)) return nullptr;
+    for (auto& o : g_opts)
+        if (o.key == key) return &o;
+    return nullptr;
+}
+
+}  // namespace
+
+static void ResetEdit() {
+    g_edit = g_cfg;
+    g_dirty = false;
+}
+
+void SettingsInit() {
+    for (auto& o : g_opts) o.key = Crc(o.name);
+    g_ds4Custom = g_cfg.lightbarColor;
+    g_ds5Custom = g_cfg.ds5LightbarColor;
+    g_ready = true;
+    ResetEdit();
+}
+
+void SettingsSave() {
+    if (!g_ready) return;
+    if (!SaveConfig(g_cfg)) Log("settings menu: could not save " BMTX_FILE ".ini");
+}
+
+// option_read_script: put the current list index into the calling script's params (like the game's GetRandomMode).
+bool __cdecl MTXE_GetOption(void* params, void* script) {
+    Opt* o = Find(params);
+    void* out = script ? *(void**)((uint8_t*)script + 0x14) : nullptr;
+    if (o && out) AddInteger(out, nullptr, kValue, std::clamp(o->get(), 0, o->count - 1));
+    return true;
+}
+
+// option_write_script: 'value' = the new list index. Kept until the page is left.
+bool __cdecl MTXE_SetOption(void* params, void* /*script*/) {
+    Opt* o = Find(params);
+    int v = 0;
+    if (o && GetInteger(params, nullptr, kValue, &v, 0)) {
+        v = std::clamp(v, 0, o->count - 1);
+        o->set(v);
+        g_dirty = true;
+        // Lightbar Color: show each colour on the pad while scrolling through them (until the page is left)
+        static const uint32_t kDs4Colour = Crc("ds4_colour"), kDs5Colour = Crc("ds5_colour");
+        if (o->key == kDs4Colour) PadsSetLedPreview(PadKind::DualShock4, g_edit.lightbarColor);
+        if (o->key == kDs5Colour) PadsSetLedPreview(PadKind::DualSense, g_edit.ds5LightbarColor);
+    }
+    return true;
+}
+
+static bool g_menuOpen = false;
+static DWORD g_menuClosedAt = 0;
+
+void SettingsMenuTitle(const std::string& title) {
+    g_menuOpen = !title.empty();
+    if (!g_menuOpen) { g_menuClosedAt = GetTickCount(); return; }
+    static const char* kPages[] = {BMTX_NAME, "Display", "Controls", "Vibration", "Xbox Controller", "DualShock 4", "DualSense"};
+    for (const char* p : kPages)
+        if (title == p) return;
+    if (g_dirty) { Log("settings menu: left for '%s', applying", title.c_str()); MTXE_ApplySettings(nullptr, nullptr); }
+}
+
+void SettingsPoll() {
+    if (g_dirty && !g_menuOpen && GetTickCount() - g_menuClosedAt > 1000) {
+        Log("settings menu: menus closed, applying");
+        MTXE_ApplySettings(nullptr, nullptr);
+    }
+}
+
+// Called by mtxe_create_menu: a page was left (Done or Back). Apply and save what changed.
+bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
+    PadsSetLedPreview(PadKind::DualShock4, 0xFFFFFFFFu);   // colour previews end with the page
+    PadsSetLedPreview(PadKind::DualSense, 0xFFFFFFFFu);
+    if (!g_ready || !g_dirty) return true;
+    const Config& e = g_edit;
+    Config& c = g_cfg;
+    int changed = 0;
+    auto set = [&](auto& dst, const auto& src) { if (dst != src) { dst = src; ++changed; } };
+    // Display
+    set(c.uiKeep43, e.uiKeep43);
+    bool discordWas = c.discordEnable;
+    set(c.discordEnable, e.discordEnable);
+    if (c.discordEnable != discordWas) { if (c.discordEnable) DiscordStart(); DiscordSetEnabled(c.discordEnable); }
+    std::string windowWas = c.windowMode, promptsWas = c.buttonPrompts;
+    set(c.windowMode, e.windowMode);
+    if (c.windowMode != windowWas) DisplaySetMode(c.windowMode);   // a window move now, or a reset next frame
+    set(c.buttonPrompts, e.buttonPrompts);
+    if (c.buttonPrompts != promptsWas) ApplyButtonPrompts();       // icons <-> key names; the font follows
+    // Controls
+    std::string layoutWas = c.layout;
+    set(c.layout, e.layout);
+    if (c.layout != layoutWas) ApplyLayout();
+    set(c.splitPlayers, e.splitPlayers);   // read live by the controller thread and the pad hook
+    set(c.stickDeadzone, e.stickDeadzone);
+    set(c.triggerThreshold, e.triggerThreshold);
+    set(c.analogTriggers, e.analogTriggers);
+    // Vibration
+    set(c.rumble, e.rumble); set(c.rumbleScale, e.rumbleScale);
+    set(c.engineRumble, e.engineRumble); set(c.engineRumbleScale, e.engineRumbleScale);
+    set(c.engineIdle, e.engineIdle);
+    set(c.groundRumble, e.groundRumble);
+    set(c.brakeGrind, e.brakeGrind);
+    // Xbox
+    set(c.triggerRumble, e.triggerRumble); set(c.triggerRumbleScale, e.triggerRumbleScale);
+    PadsApplyTriggerSetting();   // turned on: the controller thread may need other input backends
+    set(c.xboxEngineTriggers, e.xboxEngineTriggers);
+    set(c.xboxTerrainTriggers, e.xboxTerrainTriggers);
+    set(c.xboxLandingTriggers, e.xboxLandingTriggers);
+    // DualShock 4
+    set(c.ds4Lightbar, e.ds4Lightbar);
+    set(c.lightbarColor, e.lightbarColor);
+    set(c.lightbarBikeColor, e.lightbarBikeColor);
+    bool speakerWas = c.speakerEnable;
+    set(c.speakerEnable, e.speakerEnable);
+    if (c.speakerEnable != speakerWas) { if (c.speakerEnable) SpeakerStart(); else SpeakerStop(); }
+    set(c.speakerVolume, e.speakerVolume);
+    set(c.speakerUI, e.speakerUI);
+    set(c.speakerEngine, e.speakerEngine);
+    set(c.speakerVoice, e.speakerVoice);
+    // DualSense
+    set(c.adaptiveTriggers, e.adaptiveTriggers);
+    set(c.ds5Lightbar, e.ds5Lightbar);
+    set(c.ds5LightbarColor, e.ds5LightbarColor);
+    set(c.ds5LightbarBikeColor, e.ds5LightbarBikeColor);
+    if (changed) {
+        SettingsSave();
+        Log("settings menu: %d change%s applied and saved", changed, changed == 1 ? "" : "s");
+    }
+    ResetEdit();
+    return true;
+}

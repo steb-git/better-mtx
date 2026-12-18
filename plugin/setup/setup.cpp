@@ -1,0 +1,838 @@
+// Better MTX setup (until 1.2.0 "MTX Enhanced"): installs the plugin files and patches the player's own
+// MTX Mototrax copy. Replaces an MTX Enhanced install (MTXEnhanced.asi; its settings are taken over).
+//   BetterMTX-Setup.exe [install|uninstall] [game folder] [/quiet]
+// Patches (each verified by SHA-256, original kept as *.mtxe-backup):
+//   MTX.exe  -> Large Address Aware flag (+ PE checksum)                 (any build; flag is generic)
+//   qb.pre   -> brighter menu palette (MotoxGenericVmenu.qb colours x1.33, only if that script is the 2004 one)
+//               + Game/UI Brightness sliders in Display Options. Known files are verified by full hash; modded
+//               builds (e.g. MTX PRO) are patched by content and the result's hash kept in qb.pre.mtxe-patched.
+#include <windows.h>
+#include <bcrypt.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <tlhelp32.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "menu_block.h"
+#include "settings_block.h"
+#include "../src/config.h"   // the plugin's own settings code: Setup writes the same file the game reads
+#include "../src/names.h"
+
+// The settings code logs through the plugin's Log(); Setup reports results itself.
+void Log(const char*, ...) {}
+
+namespace {
+
+const char* kVersion = "1.2.0";
+const char* kExeOrig = "01fe3db57a64097185fb8991954ef8021971a8d74bd2e259e35869dd126abd21";
+const char* kExeLaa = "36dafab235753363b4746626e42cbda0402ddca3977cb2ccd97482af8c29bf20";
+const char* kQbOrig = "a8700d598a024f792a72c5b004684cd2189eea20f25304b17e83478f556ea3be";
+const char* kQbBright = "8c764866158f01276da1d28f9828df5565d69a54e9ec64ef42944a4135cd8de9";   // 1.0 menus only
+const char* kQbFull = "b8a1474b9b131625a53a5c6ca2963b0f527c80322af090b4c4eb1580002d0d44";     // + brightness sliders (1.1)
+// The retail 2004 data (compressed archive; the v0.1 community data above is a rebuilt copy).
+const char* kQbRetail = "a4b258867eb4ff6950d3b3a4156388c519828996e0ba7a795370cfca6e15c189";
+const char* kQbRetailFull = "89bbe9c8836a59e7c5127f9904662a62f61fc65b2a549d1f97a161ba2855941b";   // retail + all
+const char* kQbFull2 = "d0e7850d462f1fd6b52b4597ac37267f7e590ba79eb92bee30a3182340e4e2c9";    // + Better MTX settings page (1.2)
+// The same two results from before the rename (menu item "MTX Enhanced"): still ours when uninstalling.
+const char* kQbFull2Old = "68708a406ec55e30413cbb1ea5413b3f0896cb9ab5b81c69978630292fba6904";
+const char* kQbRetailFullOld = "1d8bdd53e2d3062eee3c80aced97b2aaea7016ff8436d929c20522422af2a909";
+// scripts\MotoX\MotoxGenericVmenu.qb (decompressed) as shipped in 2004; also unchanged in MTX PRO 1.0's qb.pre.
+const char* kGenericVmenuOrig = "c7c04ba4d26bfc65f3a3555b8d30e41eb7ad78e2267e77458bdec2b4b75a7a8e";
+const char* kPayload[] = {BMTX_FILE ".asi", "SDL3.dll", "winmm.dll"};
+const char* kSettingsKey = "Software\\Aspyr Media\\MTX: MotoTrax\\Settings";
+
+bool g_quiet = false;
+bool g_noReg = false;   // /noreg: leave the registry alone (testing)
+bool g_elevated = false; // /elevated: this is the relaunched administrator copy; never relaunch again
+int g_errors = 0;
+
+void Say(const char* fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    std::vprintf(fmt, a);
+    va_end(a);
+    std::printf("\n");
+}
+void Fail(const char* fmt, ...) {
+    ++g_errors;
+    std::printf("  ERROR: ");
+    va_list a;
+    va_start(a, fmt);
+    std::vprintf(fmt, a);
+    va_end(a);
+    std::printf("\n");
+}
+
+using Bytes = std::vector<uint8_t>;
+
+bool Exists(const std::string& p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+bool ReadFileAll(const std::string& p, Bytes& out) {
+    HANDLE h = CreateFileA(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER sz;
+    GetFileSizeEx(h, &sz);
+    out.resize((size_t)sz.QuadPart);
+    DWORD n = 0;
+    bool ok = !out.size() || (ReadFile(h, out.data(), (DWORD)out.size(), &n, nullptr) && n == out.size());
+    CloseHandle(h);
+    return ok;
+}
+
+std::string ErrText(DWORD e) {
+    char buf[256] = {};
+    FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, e, 0, buf, sizeof buf, nullptr);
+    std::string s = buf;
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '.')) s.pop_back();
+    return s + " (" + std::to_string(e) + ")";
+}
+
+// Files copied off a CD are often read-only, which stops them being replaced.
+void ClearReadOnly(const std::string& p) {
+    DWORD a = GetFileAttributesA(p.c_str());
+    if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_READONLY)) SetFileAttributesA(p.c_str(), a & ~FILE_ATTRIBUTE_READONLY);
+}
+
+DWORD g_lastErr = 0;
+
+// Write via a temp file + rename so a failure never leaves a half-written game file.
+bool WriteFileAll(const std::string& p, const Bytes& data) {
+    std::string tmp = p + ".mtxe-tmp";
+    HANDLE h = CreateFileA(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { g_lastErr = GetLastError(); return false; }
+    DWORD n = 0;
+    bool ok = WriteFile(h, data.data(), (DWORD)data.size(), &n, nullptr) && n == data.size();
+    ok = FlushFileBuffers(h) && ok;
+    if (!ok) g_lastErr = GetLastError();
+    CloseHandle(h);
+    if (ok) {
+        ClearReadOnly(p);
+        ok = MoveFileExA(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+        if (!ok) g_lastErr = GetLastError();
+    }
+    if (!ok) DeleteFileA(tmp.c_str());
+    return ok;
+}
+
+std::string Sha256(const Bytes& d) {
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE h = nullptr;
+    uint8_t out[32] = {};
+    BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
+    BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0);
+    BCryptHashData(h, (PUCHAR)d.data(), (ULONG)d.size(), 0);
+    BCryptFinishHash(h, out, 32, 0);
+    BCryptDestroyHash(h);
+    BCryptCloseAlgorithmProvider(alg, 0);
+    char s[65];
+    for (int i = 0; i < 32; ++i) std::snprintf(s + 2 * i, 3, "%02x", out[i]);
+    return s;
+}
+
+std::string Dir(const std::string& path) { return path.substr(0, path.find_last_of("\\/")); }
+
+// ---- MTX.exe: Large Address Aware -------------------------------------------------------------
+uint32_t PeChecksum(Bytes& b, size_t sumOff) {
+    std::memset(&b[sumOff], 0, 4);
+    uint64_t s = 0;
+    for (size_t i = 0; i + 1 < b.size(); i += 2) {
+        s += (uint16_t)(b[i] | b[i + 1] << 8);
+        s = (s & 0xFFFF) + (s >> 16);
+    }
+    if (b.size() & 1) { s += b.back(); s = (s & 0xFFFF) + (s >> 16); }
+    s = (s & 0xFFFF) + (s >> 16);
+    return (uint32_t)(s + b.size());
+}
+
+// Called only right before patching an unpatched file, so the current file is the one to keep. An older
+// backup (from an earlier install, before the player swapped the file) is replaced.
+bool Backup(const std::string& path, const Bytes& data) {
+    std::string bak = path + ".mtxe-backup";
+    Bytes old;
+    if (Exists(bak) && ReadFileAll(bak, old) && old == data) return true;
+    if (!WriteFileAll(bak, data)) { Fail("could not back up %s: %s", path.c_str(), ErrText(g_lastErr).c_str()); return false; }
+    return true;
+}
+
+void PatchExe(const std::string& game) {
+    std::string path = game + "\\MTX.exe";
+    Bytes b;
+    if (!ReadFileAll(path, b)) { Fail("cannot read MTX.exe"); return; }
+    std::string h = Sha256(b);
+    if (b.size() < 0x200 || b[0] != 'M' || b[1] != 'Z') { Fail("MTX.exe is not a valid program"); return; }
+    size_t pe = *(uint32_t*)&b[0x3C];
+    if (pe > b.size() || b.size() - pe < 0x60 || std::memcmp(&b[pe], "PE\0\0", 4)) { Fail("MTX.exe has no PE header"); return; }
+    uint16_t& ch = *(uint16_t*)&b[pe + 22];
+    if (ch & IMAGE_FILE_LARGE_ADDRESS_AWARE) { Say("  MTX.exe: 4 GB memory patch already applied"); return; }
+    if (h != kExeOrig) Say("  MTX.exe: not the known 2004 Aspyr build; applying the generic 4 GB flag anyway");
+    if (!Backup(path, b)) return;
+    ch |= IMAGE_FILE_LARGE_ADDRESS_AWARE;
+    size_t sumOff = pe + 24 + 64;
+    uint32_t sum = PeChecksum(b, sumOff);
+    std::memcpy(&b[sumOff], &sum, 4);
+    if (!WriteFileAll(path, b)) { Fail("cannot write MTX.exe: %s", ErrText(g_lastErr).c_str()); return; }
+    if (h == kExeOrig && Sha256(b) != kExeLaa) Fail("MTX.exe result does not match the expected patch");
+    else Say("  MTX.exe: 4 GB memory patch applied (backup: MTX.exe.mtxe-backup)");
+}
+
+// ---- qb.pre: menu brightness --------------------------------------------------------------------
+struct PreEntry { uint32_t size, csize, crc; std::string name; Bytes raw; };
+
+Bytes Lzss(const uint8_t* src, size_t n, size_t outSize) {
+    const int N = 4096, F = 18, TH = 2;
+    std::vector<uint8_t> ring(N, 0);
+    int r = N - F;
+    Bytes out;
+    out.reserve(outSize);
+    size_t i = 0;
+    unsigned flags = 0;
+    while (out.size() < outSize && i < n) {
+        flags >>= 1;
+        if (!(flags & 0x100)) { flags = src[i++] | 0xFF00; }
+        if (flags & 1) {
+            if (i >= n) break;
+            uint8_t c = src[i++];
+            out.push_back(c); ring[r] = c; r = (r + 1) & (N - 1);
+        } else {
+            if (i + 1 >= n) break;
+            int lo = src[i], hi = src[i + 1];
+            i += 2;
+            int pos = lo | ((hi & 0xF0) << 4), len = (hi & 0x0F) + TH + 1;
+            for (int k = 0; k < len; ++k) {
+                uint8_t c = ring[(pos + k) & (N - 1)];
+                out.push_back(c); ring[r] = c; r = (r + 1) & (N - 1);
+            }
+        }
+    }
+    out.resize(std::min(out.size(), outSize));
+    return out;
+}
+
+bool ParsePre(const Bytes& b, uint16_t& ver, std::vector<PreEntry>& es) {
+    if (b.size() < 12 || *(uint16_t*)&b[6] != 0xABCD) return false;
+    ver = *(uint16_t*)&b[4];
+    uint32_t count = *(uint32_t*)&b[8];
+    size_t off = 12;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (off + 16 > b.size()) return false;
+        PreEntry e;
+        e.size = *(uint32_t*)&b[off]; e.csize = *(uint32_t*)&b[off + 4];
+        uint32_t nlen = *(uint32_t*)&b[off + 8];
+        e.crc = *(uint32_t*)&b[off + 12];
+        off += 16;
+        if (off + nlen > b.size()) return false;
+        e.name.assign((const char*)&b[off], strnlen((const char*)&b[off], nlen));
+        off += nlen;
+        uint32_t stored = e.csize ? e.csize : e.size;
+        if (off + stored > b.size()) return false;
+        e.raw.assign(b.begin() + off, b.begin() + off + stored);
+        off += (stored + 3) & ~3u;
+        es.push_back(std::move(e));
+    }
+    return true;
+}
+
+Bytes BuildPre(uint16_t ver, const std::vector<PreEntry>& es) {
+    Bytes body;
+    auto put32 = [&](uint32_t v) { for (int k = 0; k < 4; ++k) body.push_back((uint8_t)(v >> (8 * k))); };
+    for (auto& e : es) {
+        Bytes nm(e.name.begin(), e.name.end());
+        nm.push_back(0);
+        while (nm.size() % 4) nm.push_back(0);
+        put32(e.size); put32(e.csize); put32((uint32_t)nm.size()); put32(e.crc);
+        body.insert(body.end(), nm.begin(), nm.end());
+        body.insert(body.end(), e.raw.begin(), e.raw.end());
+        while (body.size() % 4) body.push_back(0);
+    }
+    Bytes out(12);
+    *(uint32_t*)&out[0] = (uint32_t)(12 + body.size());
+    *(uint16_t*)&out[4] = ver;
+    *(uint16_t*)&out[6] = 0xABCD;
+    *(uint32_t*)&out[8] = (uint32_t)es.size();
+    out.insert(out.end(), body.begin(), body.end());
+    return out;
+}
+
+// Scale <motox_menu_*> = [ r g b a ] palette entries (PS2 scale: 128 = full) by 1.33, in place.
+int BrightenQb(Bytes& b) {
+    std::map<uint32_t, std::string> names;   // 0x2B name-table entries: 2B <crc> <name>\0
+    for (size_t j = 0; j + 6 <= b.size(); ++j) {
+        if (b[j] != 0x2B) continue;
+        size_t k = j + 5;
+        while (k < b.size() && b[k]) ++k;
+        if (k >= b.size() || k == j + 5) continue;
+        bool printable = true;
+        for (size_t q = j + 5; q < k; ++q) printable &= b[q] >= 32 && b[q] < 127;
+        if (printable) names[*(uint32_t*)&b[j + 1]] = std::string((const char*)&b[j + 5], k - (j + 5));
+    }
+    int n = 0;
+    size_t i = 0;
+    for (;;) {
+        auto it = std::search(b.begin() + i, b.end(), "\x07\x05\x17", "\x07\x05\x17" + 3);
+        if (it == b.end()) break;
+        i = it - b.begin();
+        size_t crcAt = i - 4;
+        if (i < 5 || b[crcAt - 1] != 0x16) { ++i; continue; }
+        auto nm = names.find(*(uint32_t*)&b[crcAt]);
+        size_t p = i + 2;
+        std::vector<size_t> offs;
+        while (p + 5 <= b.size() && b[p] == 0x17 && offs.size() < 5) { offs.push_back(p + 1); p += 5; }
+        if (nm != names.end() && nm->second.rfind("motox_menu_", 0) == 0 && offs.size() == 4 && p < b.size() && b[p] == 0x06) {
+            for (int c = 0; c < 3; ++c) {
+                int32_t v = *(int32_t*)&b[offs[c]];
+                v = std::min<int32_t>(128, (int32_t)std::lround(v * 1.33));   // matches the original tool's output (verified by hash below)
+                *(int32_t*)&b[offs[c]] = v;
+            }
+            ++n;
+        }
+        i = p;
+    }
+    return n;
+}
+
+// The menu item block that ends the Split Screen item and starts the next one ('Done'):
+// 28 01 = end of the Split Screen block + EOL, then motox_add_item_to_julie_vmenu. Found by content, so it works on
+// rebuilt qb.pre files (e.g. MTX PRO, where the script moved: 0x42F3 in the 2004 file, 0x43BE in PRO 1.0).
+size_t FindSliderAnchor(const Bytes& qb) {
+    static const uint8_t kSplit[] = {'S', 'p', 'l', 'i', 't', ' ', 'S', 'c', 'r', 'e', 'e', 'n', 0};
+    static const uint8_t kAnchor[] = {0x28, 0x01, 0x16, 0x7F, 0x81, 0xCF, 0xB3};   // ... motox_add_item_to_julie_vmenu
+    static const uint8_t kDone[] = {'D', 'o', 'n', 'e', 0};
+    auto hud = std::search(qb.begin(), qb.end(), std::begin(kSplit), std::end(kSplit));
+    if (hud == qb.end() || std::search(hud + 1, qb.end(), std::begin(kSplit), std::end(kSplit)) != qb.end()) return 0;
+    auto a = std::search(hud, qb.end(), std::begin(kAnchor), std::end(kAnchor));
+    if (a == qb.end() || a - hud > 0x200) return 0;
+    auto done = std::search(a, qb.end(), std::begin(kDone), std::end(kDone));   // the next item is 'Done'
+    if (done == qb.end() || done - a > 0x40) return 0;
+    return (size_t)(a - qb.begin()) + 2;
+}
+
+// Add the Game/UI Brightness items to motox_create_hud_options_menu (see tools\menu_sliders.py).
+bool AddMenuSliders(Bytes& qb) {
+    if (qb.empty() || qb.back() != 0) return false;
+    if (std::search(qb.begin(), qb.end(), kMenuBlock, kMenuBlock + sizeof kMenuBlock) != qb.end()) return false;
+    const size_t at = FindSliderAnchor(qb);
+    if (!at) return false;
+    Bytes out(qb.begin(), qb.begin() + at);
+    out.insert(out.end(), kMenuBlock, kMenuBlock + sizeof kMenuBlock);
+    out.insert(out.end(), qb.begin() + at, qb.end() - 1);
+    out.insert(out.end(), kMenuNames, kMenuNames + sizeof kMenuNames);
+    out.push_back(0);
+    qb.swap(out);
+    return true;
+}
+
+// Add Options > Better MTX (see tools\menu_settings.py): the Options item right after Sound Options, and the
+// pages themselves (lists, items, help bar, create scripts) at the end of MotoxMenusMain.qb. Found by content.
+bool HasSettingsPage(const Bytes& qb);
+bool AddSettingsPage(Bytes& qb) {
+    if (qb.empty() || qb.back() != 0) return false;
+    if (HasSettingsPage(qb)) return false;
+    auto a = std::search(qb.begin(), qb.end(), kSettingsAnchor, kSettingsAnchor + sizeof kSettingsAnchor);
+    if (a == qb.end()) return false;
+    if (std::search(a + 1, qb.end(), kSettingsAnchor, kSettingsAnchor + sizeof kSettingsAnchor) != qb.end()) return false;
+    const size_t at = (size_t)(a - qb.begin()) + sizeof kSettingsAnchor;
+    Bytes out(qb.begin(), qb.begin() + at);
+    out.insert(out.end(), kSettingsItem, kSettingsItem + sizeof kSettingsItem);
+    out.insert(out.end(), qb.begin() + at, qb.end() - 1);
+    out.insert(out.end(), kSettingsDefs, kSettingsDefs + sizeof kSettingsDefs);
+    out.insert(out.end(), kSettingsNames, kSettingsNames + sizeof kSettingsNames);
+    out.push_back(0);
+    qb.swap(out);
+    return true;
+}
+// The Options item: this version's, or the one from before the rename ("MTX Enhanced", 1.2.0 and earlier).
+bool HasSettingsPage(const Bytes& qb) {
+    return std::search(qb.begin(), qb.end(), kSettingsItem, kSettingsItem + sizeof kSettingsItem) != qb.end() ||
+           std::search(qb.begin(), qb.end(), kSettingsItemOld, kSettingsItemOld + sizeof kSettingsItemOld) != qb.end();
+}
+
+bool EndsWith(const std::string& name, const char* tail) {
+    std::string lower = name;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return (char)tolower(c); });
+    size_t n = std::strlen(tail);
+    return lower.size() >= n && !lower.compare(lower.size() - n, n, tail);
+}
+
+// SHA-256 of our result for a qb.pre that is not one of the known files (modded builds such as MTX PRO). Lets a
+// reinstall see "already applied" and uninstall recognise the file as ours.
+std::string PatchedMarker(const std::string& path) { return path + ".mtxe-patched"; }
+std::string ReadMarker(const std::string& path) {
+    Bytes m;
+    if (!ReadFileAll(PatchedMarker(path), m)) return {};
+    std::string s(m.begin(), m.end());
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
+    return s;
+}
+
+// Menu location hooks for the Discord status (MTXE_MenuTitle calls in the menu scripts, see kMenuHooks).
+// Returns how many were added; 0 when already there or when a script isn't the one we know (anchor not unique).
+int ApplyMenuHooks(const std::string& name, Bytes& data, bool dryRun = false) {
+    int added = 0;
+    for (const MenuHook& k : kMenuHooks) {
+        if (!EndsWith(name, k.file)) continue;
+        auto first = std::search(data.begin(), data.end(), k.anchor, k.anchor + k.anchorLen);
+        if (first == data.end()) continue;
+        if (std::search(first + 1, data.end(), k.anchor, k.anchor + k.anchorLen) != data.end()) continue;
+        size_t pos = first - data.begin(), at = pos + (k.after ? k.anchorLen : 0);
+        // already there: right after the anchor, or right before it for a hook that goes in front
+        bool there = k.after ? data.size() - at >= k.insertLen && std::equal(k.insert, k.insert + k.insertLen, data.begin() + at)
+                             : pos >= k.insertLen && std::equal(k.insert, k.insert + k.insertLen, data.begin() + (pos - k.insertLen));
+        if (there) continue;
+        if (!dryRun) data.insert(data.begin() + at, k.insert, k.insert + k.insertLen);
+        ++added;
+    }
+    return added;
+}
+
+// The file has the Options item (either name) but not this version's page scripts or menu hooks: an earlier 1.2 patch.
+bool HasOldSettingsPage(const Bytes& pre) {
+    uint16_t ver;
+    std::vector<PreEntry> es;
+    if (!ParsePre(pre, ver, es)) return false;
+    bool page = false, old = false;
+    for (auto& e : es) {
+        bool main = EndsWith(e.name, "\\motoxmenusmain.qb");
+        bool hooked = false;
+        for (const MenuHook& k : kMenuHooks) hooked |= EndsWith(e.name, k.file);
+        if (!main && !hooked) continue;
+        Bytes data = e.csize ? Lzss(e.raw.data(), e.raw.size(), e.size) : e.raw;
+        if (main) {
+            page = HasSettingsPage(data);
+            old |= std::search(data.begin(), data.end(), kSettingsDefs, kSettingsDefs + sizeof kSettingsDefs) == data.end();
+        }
+        if (hooked) old |= ApplyMenuHooks(e.name, data, true) > 0;
+    }
+    return page && old;
+}
+
+void PatchQb(const std::string& game) {
+    std::string path = game + "\\data\\pre\\qb.pre";
+    Bytes b;
+    if (!ReadFileAll(path, b)) { Fail("cannot read data\\pre\\qb.pre"); return; }
+    std::string h = Sha256(b);
+    if (h == kQbFull2 || h == kQbRetailFull) { Say("  qb.pre: menu changes already applied"); return; }
+    bool upgrade = false;
+    if (HasOldSettingsPage(b)) {   // update the page: patch the original again (the backup stays as it is)
+        Bytes orig;
+        if (!ReadFileAll(path + ".mtxe-backup", orig) || HasSettingsPage(orig)) {
+            Say("  qb.pre: has an older settings page and no original backup; run uninstall, then install");
+            return;
+        }
+        b.swap(orig);
+        h = Sha256(b);
+        upgrade = true;
+        DeleteFileA(PatchedMarker(path).c_str());
+    }
+    const std::string marker0 = ReadMarker(path);
+    const bool known = h == kQbOrig || h == kQbBright || h == kQbFull || h == kQbRetail;
+    const char* expect = h == kQbRetail ? kQbRetailFull : kQbFull2;               // known files: exact result
+    const bool ourOld = upgrade || h == kQbBright || h == kQbFull || (!marker0.empty() && h == marker0);   // earlier install
+    uint16_t ver;
+    std::vector<PreEntry> es;
+    if (!ParsePre(b, ver, es)) {
+        if (known) Fail("qb.pre could not be read");
+        else Say("  qb.pre: unrecognised format, menu changes skipped (everything else still works)");
+        return;
+    }
+    int colours = 0, menus = 0, hooks = 0;
+    bool sliders = false, coloursCustom = false, settings = false, settingsThere = false;
+    for (auto& e : es) {
+        if (EndsWith(e.name, "\\motoxgenericvmenu.qb")) {   // brighter menu palette, only on the untouched 2004 script
+            Bytes data = e.csize ? Lzss(e.raw.data(), e.raw.size(), e.size) : e.raw;
+            if (Sha256(data) == kGenericVmenuOrig) {
+                colours = BrightenQb(data);
+                e.raw = data; e.size = (uint32_t)data.size(); e.csize = 0;
+            } else {
+                coloursCustom = true;   // already brightened (1.0 install) or changed by a mod: leave it
+            }
+        }
+        if (EndsWith(e.name, "\\motoxmenusmain.qb")) {                    // brightness sliders
+            ++menus;
+            Bytes data = e.csize ? Lzss(e.raw.data(), e.raw.size(), e.size) : e.raw;
+            bool changed = AddMenuSliders(data);
+            sliders = changed;
+            if (HasSettingsPage(data)) settingsThere = true;
+            else if (AddSettingsPage(data)) changed = settings = true;
+            if (changed) { e.raw = data; e.size = (uint32_t)data.size(); e.csize = 0; }
+        }
+        bool hookFile = false;
+        for (const MenuHook& k : kMenuHooks) hookFile |= EndsWith(e.name, k.file);
+        if (hookFile) {   // menu names for the Discord status
+            Bytes data = e.csize ? Lzss(e.raw.data(), e.raw.size(), e.size) : e.raw;
+            if (int n = ApplyMenuHooks(e.name, data)) {
+                hooks += n;
+                e.raw = data; e.size = (uint32_t)data.size(); e.csize = 0;
+            }
+        }
+    }
+    if ((h == kQbOrig || h == kQbRetail) && !colours) { Fail("menu scripts not found in qb.pre"); return; }
+    if (!colours && !sliders && !settings && !hooks) {   // nothing to add
+        if (settingsThere || ourOld) { Say("  qb.pre: menu changes already applied"); return; }
+        if (known) { Fail("menu scripts not found in qb.pre"); return; }
+        Say("  qb.pre: this version's menus were not recognised, menu changes skipped");
+        Say("    (all settings, brightness included, are still in " BMTX_FILE ".ini)");
+        return;
+    }
+    if (menus != 1 || (!settings && !settingsThere)) {
+        if (known) { Fail("menu scripts not found in qb.pre"); return; }
+        Say("  qb.pre: this version's Options menu was not recognised, the in-game " BMTX_NAME " page is skipped");
+        Say("    (all settings are still in " BMTX_FILE ".ini)");
+    }
+    if (menus != 1 || (!sliders && !ourOld)) {
+        if (known) { Fail("menu scripts not found in qb.pre"); return; }
+        Say("  qb.pre: this version's Display Options menu was not recognised, brightness sliders skipped");
+        Say("    (Game/UI brightness is still on the " BMTX_NAME " page and in " BMTX_FILE ".ini)");
+    }
+    Bytes out = BuildPre(ver, es);
+    if (known && Sha256(out) != expect) { Fail("qb.pre result does not match the expected patch (%s); left unchanged", Sha256(out).c_str()); return; }
+    {   // the archive we built must read back with the same entries
+        uint16_t v2;
+        std::vector<PreEntry> chk;
+        if (!ParsePre(out, v2, chk) || chk.size() != es.size()) { Fail("qb.pre result failed verification; left unchanged"); return; }
+    }
+    // From an earlier install the current file is already ours: keep the original backup.
+    if (!(ourOld && Exists(path + ".mtxe-backup")) && !Backup(path, b)) return;
+    if (!WriteFileAll(path, out)) { Fail("cannot write qb.pre: %s", ErrText(g_lastErr).c_str()); return; }
+    std::string marker = PatchedMarker(path);
+    if (known) DeleteFileA(marker.c_str());
+    else {
+        std::string hs = Sha256(out);
+        if (!WriteFileAll(marker, Bytes(hs.begin(), hs.end()))) Fail("could not write %s", marker.c_str());
+    }
+    if (!known && !ourOld) Say("  qb.pre: a modded version (not a file Setup knows); patched by content");
+    if (h == kQbRetail) Say("  qb.pre: original 2004 retail data");
+    if (colours) Say("  qb.pre: brighter menus applied, %d colours", colours);
+    else if (coloursCustom && !known && !ourOld) Say("  qb.pre: menu colours already changed in this version, left as they are");
+    if (sliders) Say("  qb.pre: Game/UI Brightness added to Display Options (backup: qb.pre.mtxe-backup)");
+    if (hooks) Say("  qb.pre: pause menu Help and menu names for the Discord status added (%d hooks)", hooks);
+    if (settings) Say(upgrade ? "  qb.pre: Options > " BMTX_NAME " settings page and controller disconnect warning updated"
+                              : "  qb.pre: Options > " BMTX_NAME " settings page and controller disconnect warning added");
+}
+// ---- uninstall ---------------------------------------------------------------------------------
+// MTX.exe: the current file must be our patch of the backup (same bytes apart from the LAA flag and the
+// PE checksum). qb.pre: the current file must be exactly our patched result.
+bool IsOurExe(const Bytes& cur, const Bytes& bak) {
+    if (cur.size() != bak.size() || cur.size() < 0x40) return false;
+    size_t pe = *(const uint32_t*)&cur[0x3C];
+    if (pe > cur.size() || cur.size() - pe < 0x60) return false;
+    size_t chOff = pe + 22, sumOff = pe + 24 + 64;
+    for (size_t i = 0; i < cur.size(); ++i) {
+        if (i >= chOff && i < chOff + 2) continue;
+        if (i >= sumOff && i < sumOff + 4) continue;
+        if (cur[i] != bak[i]) return false;
+    }
+    return (*(const uint16_t*)&cur[chOff] & IMAGE_FILE_LARGE_ADDRESS_AWARE) != 0;
+}
+
+void Restore(const std::string& path, const char* label, bool isExe) {
+    std::string bak = path + ".mtxe-backup";
+    if (!Exists(bak)) return;
+    Bytes cur, old;
+    bool ours = !Exists(path);
+    if (!ours && ReadFileAll(path, cur)) {
+        if (isExe) ours = ReadFileAll(bak, old) && IsOurExe(cur, old);
+        else { std::string hc = Sha256(cur), mk = ReadMarker(path); ours = hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
+                                                                hc == kQbRetailFullOld || (!mk.empty() && hc == mk); }
+    }
+    if (!ours) {
+        Say("  %s was changed after " BMTX_NAME " patched it; keeping your current file", label);
+        Say("    (the old original is still there as %s.mtxe-backup if you want it)", label);
+        return;
+    }
+    ClearReadOnly(path);
+    if (MoveFileExA(bak.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        Say("  %s restored", label);
+        if (!isExe) DeleteFileA(PatchedMarker(path).c_str());
+    } else Fail("could not restore %s: %s", label, ErrText(GetLastError()).c_str());
+}
+
+std::string LocalDataDir(const char* name = BMTX_FILE) {
+    char p[MAX_PATH];
+    if (!GetEnvironmentVariableA("LOCALAPPDATA", p, MAX_PATH)) return {};
+    return std::string(p) + "\\" + name;
+}
+
+// Places the plugin may have kept its INI/log/registry backup: the game folder, %LOCALAPPDATA%\BetterMTX
+// (or MTXEnhanced, before the rename),
+// and (for a game in Program Files run by an older version) the VirtualStore copy of the game folder.
+std::vector<std::string> DataDirs(const std::string& game) {
+    std::vector<std::string> d{game};
+    for (const char* name : {BMTX_FILE, BMTX_OLD_FILE}) {
+        std::string local = LocalDataDir(name);
+        if (!local.empty()) d.push_back(local);
+    }
+    char la[MAX_PATH];
+    if (game.size() > 2 && game[1] == ':' && GetEnvironmentVariableA("LOCALAPPDATA", la, MAX_PATH))
+        d.push_back(std::string(la) + "\\VirtualStore" + game.substr(2));
+    return d;
+}
+
+const char* kPadGuidPrefix = "4D545845-5041-4431-8001-4D545845";   // the plugin's virtual pads
+
+// Runs as the player (never in the elevated child), so HKCU and %LOCALAPPDATA% are the player's own.
+void RestoreRegistry(const std::string& game) {
+    std::string file;
+    for (auto& d : DataDirs(game))
+        for (const char* name : {BMTX_FILE, BMTX_OLD_FILE})
+            if (file.empty() && Exists(d + "\\" + name + ".regbackup.txt")) file = d + "\\" + name + ".regbackup.txt";
+    HKEY k;
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, kSettingsKey, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &k) != ERROR_SUCCESS) return;
+    if (file.empty()) {
+        // No backup: only undo the pad assignments if they still point at the plugin's virtual pads.
+        int cleared = 0;
+        for (const char* name : {"pad0", "pad1"}) {
+            char v[128] = {};
+            DWORD sz = sizeof v - 1, type = 0;
+            if (RegQueryValueExA(k, name, nullptr, &type, (BYTE*)v, &sz) == ERROR_SUCCESS && type == REG_SZ &&
+                !_strnicmp(v, kPadGuidPrefix, std::strlen(kPadGuidPrefix))) {
+                RegDeleteValueA(k, name);
+                ++cleared;
+            }
+        }
+        RegCloseKey(k);
+        if (cleared) Say("  controller assignment cleared (run Config.exe to pick your controller again)");
+        return;
+    }
+    std::map<std::string, std::string> vals;
+    if (FILE* f = std::fopen(file.c_str(), "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof line, f)) {
+            std::string s = line;
+            while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+            size_t eq = s.find('=');
+            if (eq != std::string::npos && s.find('\\') == std::string::npos) vals[s.substr(0, eq)] = s.substr(eq + 1);
+        }
+        std::fclose(f);
+    }
+    // Values the plugin writes: padN and gpN_M. Put back what existed before, delete what it created.
+    std::vector<std::string> ours;
+    char name[256];
+    for (DWORD i = 0;; ++i) {
+        DWORD n = sizeof name;
+        if (RegEnumValueA(k, i, name, &n, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        std::string s = name;
+        if (s == "pad0" || s == "pad1" || ((s.rfind("gp0_", 0) == 0 || s.rfind("gp1_", 0) == 0) && s.size() > 4)) ours.push_back(s);
+    }
+    bool ok = true;
+    for (auto& s : ours) {
+        auto it = vals.find(s);
+        if (it == vals.end()) { ok &= RegDeleteValueA(k, s.c_str()) == ERROR_SUCCESS; continue; }
+        if (s[0] == 'p') {
+            ok &= RegSetValueExA(k, s.c_str(), 0, REG_SZ, (const BYTE*)it->second.c_str(), (DWORD)it->second.size() + 1) == ERROR_SUCCESS;
+        } else {
+            DWORD d = (DWORD)std::strtoul(it->second.c_str(), nullptr, 10);
+            ok &= RegSetValueExA(k, s.c_str(), 0, REG_DWORD, (const BYTE*)&d, sizeof d) == ERROR_SUCCESS;
+        }
+    }
+    RegCloseKey(k);
+    if (!ok) { Fail("could not restore all controller settings (backup kept: %s)", file.c_str()); return; }
+    DeleteFileA(file.c_str());
+    Say("  original controller settings restored");
+}
+
+// Settings, their backups and the logs (BetterMTX.* or, from before the rename, MTXEnhanced.*).
+const char* const kUserFileTails[] = {".ini", ".ini.v1-backup", ".ini.v2-backup", ".ini.v3-backup", ".ini.v4-backup",
+                                      ".ini.v5-backup", ".ini.v6-backup", ".ini.v7-backup", ".ini.tmp", ".log",
+                                      ".prev.log", "-hang.dmp"};
+
+void RemoveUserData(const std::string& game) {
+    for (auto& d : DataDirs(game)) {
+        for (const char* base : {BMTX_FILE, BMTX_OLD_FILE})
+            for (const char* tail : kUserFileTails) DeleteFileA((d + "\\" + base + tail).c_str());
+        if (d != game) RemoveDirectoryA(d.c_str());   // only if empty
+    }
+}
+
+void UninstallFiles(const std::string& game) {
+    Restore(game + "\\MTX.exe", "MTX.exe", true);
+    Restore(game + "\\data\\pre\\qb.pre", "qb.pre", false);
+    for (const char* f : {BMTX_FILE ".asi", BMTX_OLD_FILE ".asi", "SDL3.dll"}) {
+        std::string p = game + "\\" + f;
+        ClearReadOnly(p);
+        if (Exists(p) && !DeleteFileA(p.c_str())) Fail("could not delete %s: %s", f, ErrText(GetLastError()).c_str());
+    }
+    for (const char* base : {BMTX_FILE, BMTX_OLD_FILE}) {   // the registry was restored (or had nothing to restore) before this
+        for (const char* tail : kUserFileTails) DeleteFileA((game + "\\" + base + tail).c_str());
+        DeleteFileA((game + "\\" + base + ".regbackup.txt").c_str());
+    }
+    std::string winmmBak = game + "\\winmm.dll.mtxe-backup";
+    if (Exists(winmmBak)) {
+        if (MoveFileExA(winmmBak.c_str(), (game + "\\winmm.dll").c_str(), MOVEFILE_REPLACE_EXISTING)) Say("  your previous winmm.dll restored");
+    } else {
+        Say("  winmm.dll (the ASI loader) was left in place: other mods such as the widescreen fix use it too.");
+    }
+}
+
+// ---- install -----------------------------------------------------------------------------------
+void Install(const std::string& game, const std::string& self) {
+    Say("Installing " BMTX_NAME " %s into %s", kVersion, game.c_str());
+    if (_stricmp(self.c_str(), game.c_str())) {   // run from somewhere else: copy the payload over
+        bool haveLoader = false;
+        for (const char* f : {"winmm.dll", "dinput8.dll", "dsound.dll", "version.dll", "d3d8.dll"}) haveLoader |= Exists(game + "\\" + f);
+        for (const char* f : kPayload) {
+            std::string src = self + "\\" + f, dst = game + "\\" + f;
+            if (!std::strcmp(f, "winmm.dll") && haveLoader) continue;   // keep the player's ASI loader
+            if (!Exists(src)) { if (std::strcmp(f, "winmm.dll")) Fail("%s is missing next to the setup program", f); continue; }
+            ClearReadOnly(dst);
+            if (!CopyFileA(src.c_str(), dst.c_str(), FALSE)) Fail("could not copy %s: %s", f, ErrText(GetLastError()).c_str());
+        }
+    }
+    for (const char* f : {BMTX_FILE ".asi", "SDL3.dll"})
+        if (!Exists(game + "\\" + f)) Fail("%s is not in the game folder", f);
+    // The plugin under its old name (MTX Enhanced, 1.2.0 and earlier): both loaded at once would fight over the
+    // game, so the old one goes. Its settings are taken over by PrepareSettings / the plugin.
+    std::string oldAsi = game + "\\" BMTX_OLD_FILE ".asi";
+    if (Exists(oldAsi)) {
+        ClearReadOnly(oldAsi);
+        if (DeleteFileA(oldAsi.c_str())) Say("  replaced " BMTX_OLD_FILE ".asi (MTX Enhanced) with " BMTX_FILE ".asi");
+        else Fail("could not delete the old %s: %s", BMTX_OLD_FILE ".asi", ErrText(GetLastError()).c_str());
+    }
+    bool loader = false;
+    for (const char* f : {"winmm.dll", "dinput8.dll", "dsound.dll", "version.dll", "d3d8.dll"}) loader |= Exists(game + "\\" + f);
+    if (!loader) Fail("no ASI loader found (winmm.dll); copy it from the " BMTX_NAME " zip into the game folder");
+    PatchExe(game);
+    PatchQb(game);
+}
+// Create BetterMTX.ini (or take over / convert an older one) now, so settings such as the window mode can be changed
+// before the first start. Runs as the player, so %LOCALAPPDATA% is theirs when the game is in Program Files.
+void PrepareSettings(const std::string& game) {
+    std::string dir = SettingsDir(game);
+    std::string ini = dir + "\\" BMTX_FILE ".ini";
+    switch (LoadConfig(dir)) {
+        case SettingsResult::Created: Say("  settings: created %s", ini.c_str()); break;
+        case SettingsResult::Converted: Say("  settings: %s updated with the new options, your choices kept (old copy: .v1-.v7-backup)", ini.c_str()); break;
+        case SettingsResult::Existing: Say("  settings: %s kept", ini.c_str()); break;
+        case SettingsResult::Failed:
+            if (Exists(ini)) Say("  settings: could not update %s (read-only or in use?); your settings are kept, new options not listed", ini.c_str());
+            else Say("  settings: could not write %s; the game creates it on first start", ini.c_str());
+            return;
+    }
+    Say("  window mode: %s  (change [Display] WindowMode in that file: windowed, borderless or fullscreen)", g_cfg.windowMode.c_str());
+}
+
+// A running program's exe can't be opened for writing.
+// A live MTX.exe process: one that still has threads. A crashed game can leave a dead process object behind
+// (0 threads, can't be ended, gone after a reboot) that keeps MTX.exe mapped; that one doesn't count.
+bool LiveGameProcess() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return true;   // can't tell: assume it runs
+    PROCESSENTRY32 pe{sizeof pe};
+    bool live = false;
+    for (BOOL ok = Process32First(snap, &pe); ok; ok = Process32Next(snap, &pe))
+        if (!_stricmp(pe.szExeFile, "MTX.exe") && pe.cntThreads > 0) live = true;
+    CloseHandle(snap);
+    return live;
+}
+
+bool GameRunning(const std::string& game) {
+    HANDLE h = CreateFileA((game + "\\MTX.exe").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); return false; }
+    return GetLastError() == ERROR_SHARING_VIOLATION && LiveGameProcess();
+}
+
+bool CanWrite(const std::string& dir) {
+    std::string t = dir + "\\mtxe-write-test.tmp";
+    HANDLE h = CreateFileA(t.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+std::string AskGameFolder() {
+    BROWSEINFOA bi{};
+    bi.lpszTitle = "Select the MTX Mototrax game folder (the one with MTX.exe)";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    CoInitialize(nullptr);
+    PIDLIST_ABSOLUTE id = SHBrowseForFolderA(&bi);
+    char p[MAX_PATH] = {};
+    if (id) { SHGetPathFromIDListA(id, p); CoTaskMemFree(id); }
+    return p;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::string mode = "install", game;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (!_stricmp(a.c_str(), "install") || !_stricmp(a.c_str(), "uninstall")) mode = a;
+        else if (!_stricmp(a.c_str(), "/quiet")) g_quiet = true;
+        else if (!_stricmp(a.c_str(), "/noreg")) g_noReg = true;
+        else if (!_stricmp(a.c_str(), "/elevated")) g_elevated = true;
+        else if (!_stricmp(a.c_str(), "uninstall-files")) mode = a;   // internal: elevated half of uninstall
+        else game = a;
+    }
+    std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return (char)tolower(c); });
+    char exe[MAX_PATH];
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+    std::string self = Dir(exe);
+    std::printf(BMTX_NAME " %s setup\n\n", kVersion);
+
+    if (game.empty()) game = Exists(self + "\\MTX.exe") ? self : "";
+    if (game.empty() && !g_quiet) game = AskGameFolder();
+    while (!game.empty() && (game.back() == '\\' || game.back() == '/')) game.pop_back();
+    if (game.empty() || !Exists(game + "\\MTX.exe")) {
+        Fail("MTX.exe not found. Put this program in the MTX Mototrax folder (next to MTX.exe) and run it again.");
+    } else if (GameRunning(game)) {
+        Fail("close MTX Mototrax first, then run setup again.");
+    } else if (!CanWrite(game) && g_elevated) {
+        Fail("the game folder can't be written to, even as administrator (read-only drive, or blocked by");
+        Say("  Windows Security's Controlled folder access?). Copy the game somewhere else, such as C:\\Games.");
+    } else if (!CanWrite(game)) {
+        // Program Files. The registry and %LOCALAPPDATA% belong to this (the player's) account, so the
+        // uninstall does those here; only the game-folder file work runs elevated.
+        std::string childMode = mode;
+        if (mode == "uninstall") {
+            Say("Removing " BMTX_NAME " from %s", game.c_str());
+            if (!g_noReg) RestoreRegistry(game);
+            RemoveUserData(game);
+            childMode = "uninstall-files";
+        }
+        std::string params = childMode + " \"" + game + "\" /elevated" + (g_quiet ? " /quiet" : "") + (g_noReg ? " /noreg" : "");
+        if (g_errors) params.clear();
+        SHELLEXECUTEINFOA si{sizeof si};
+        si.fMask = SEE_MASK_NOCLOSEPROCESS;
+        si.lpVerb = "runas";
+        si.lpFile = exe;
+        si.lpParameters = params.c_str();
+        si.nShow = SW_SHOWNORMAL;
+        if (!params.empty()) Say("The game folder needs administrator rights, asking Windows for permission...");
+        if (!params.empty() && ShellExecuteExA(&si) && si.hProcess) {
+            WaitForSingleObject(si.hProcess, INFINITE);
+            DWORD code = 1;
+            GetExitCodeProcess(si.hProcess, &code);
+            CloseHandle(si.hProcess);
+            if (mode == "install" && code == 0) {
+                PrepareSettings(game);
+                if (!g_quiet) { std::printf("\nPress Enter to close."); std::getchar(); }
+            }
+            return (int)code;
+        }
+        if (!params.empty()) Fail("administrator permission was not given.");
+    } else if (mode == "uninstall") {
+        Say("Removing " BMTX_NAME " from %s", game.c_str());
+        if (!g_noReg) RestoreRegistry(game);
+        RemoveUserData(game);
+        if (!g_errors) UninstallFiles(game);
+    } else if (mode == "uninstall-files") {
+        UninstallFiles(game);
+    } else {
+        Install(game, self);
+        if (!g_errors) PrepareSettings(game);
+    }
+
+    std::printf("\n%s\n", g_errors ? "Finished with errors (see above)." :
+                mode != "install" ? BMTX_NAME " removed." :
+                "Done. Start the game normally. Change the settings in the game under Options > " BMTX_NAME "\n"
+                "(they are saved to " BMTX_FILE ".ini, shown above). See README.txt for details.");
+    if (!g_quiet) { std::printf("Press Enter to close."); std::getchar(); }
+    return g_errors ? 1 : 0;
+}
