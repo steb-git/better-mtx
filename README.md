@@ -18,11 +18,30 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 
 ## Features
 
-<!-- To add a screenshot: upload it in a GitHub edit box (drag and drop), then replace the SCREENSHOT
-     comment in that row with: <br><img width="480" alt="description" src="https://github.com/user-attachments/assets/..." /> -->
-
 <table>
 <tr><th>Area</th><th>What it does</th></tr>
+
+<tr><td><b>Display</b></td><td>
+<ul>
+<li>Windowed, borderless or fullscreen</li>
+<li>Menus, HUD and text keep their 4:3 shape on wide screens</li>
+<li>Game and UI brightness sliders</li>
+</ul>
+<table>
+<tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Original: stretched</sub></td>
+<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>Better MTX: kept 4:3</sub></td></tr>
+</table>
+<img src="docs/images/display-options.jpg" width="480" alt="Display page: window mode, button icons, stretch UI, brightness, Discord status"><br>
+<sub>The Display page</sub>
+</td></tr>
+
+<tr><td><b>In-game settings</b></td><td>
+<ul>
+<li>Options &gt; Better MTX: a page for every setting, saved straight away</li>
+<li>Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense pages</li>
+</ul>
+<img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu">
+</td></tr>
 
 <tr><td><b>Controllers</b></td><td>
 <ul>
@@ -30,8 +49,10 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>RT gas / LT brake layout, or the original Xbox / PS2 layouts</li>
 <li>D-pad and sticks work in menus</li>
 <li>Pauses with a warning when the controller disconnects</li>
+<li>Controller help in the pause menu</li>
 </ul>
-<!-- SCREENSHOT: the "controller disconnected" warning, or the Controls page in Options > Better MTX -->
+<img src="docs/images/pause-help.jpg" width="480" alt="Pause menu help page with the controller layout"><br>
+<sub>Help in the pause menu</sub>
 </td></tr>
 
 <tr><td><b>Button icons</b></td><td>
@@ -40,7 +61,9 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>PlayStation icons when a Sony controller is connected, Xbox icons for everything else</li>
 <li>Correct accept / back and gas prompts</li>
 </ul>
-<!-- SCREENSHOT: an in-game prompt with button icons (e.g. a menu footer or a tutorial line), PlayStation and Xbox side by side -->z
+<img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"><br>
+<img src="docs/images/icons-after.jpg" width="400" alt="Better MTX prompt: A button accept"><br>
+<sub>Original (top) and Better MTX (bottom)</sub>
 </td></tr>
 
 <tr><td><b>Vibration</b></td><td>
@@ -51,14 +74,7 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>DualShock 4: light engine buzz</li>
 <li>DualSense: adaptive trigger resistance and vibration</li>
 </ul>
-<!-- SCREENSHOT: the Vibration page in Options > Better MTX -->
-</td></tr>
-
-<tr><td><b>Terrain</b></td><td>
-<ul>
-<li>Reads the bike's physics every frame: speed, air time, surface under each wheel</li>
-<li>Suspension bumps, slides and landing impacts drive the vibration</li>
-</ul>
+<img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
 </td></tr>
 
 <tr><td><b>DualShock 4</b></td><td>
@@ -66,32 +82,22 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>Lightbar: yellow by default, or your bike maker's colour</li>
 <li>Bluetooth speaker: announcer, menu sounds and engine</li>
 </ul>
-<!-- SCREENSHOT: a photo of the controller's lightbar in the bike maker's colour, or the DualShock 4 settings page -->
+<img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
 </td></tr>
 
-<tr><td><b>Display</b></td><td>
+<tr><td><b>Terrain</b></td><td>
 <ul>
-<li>Windowed, borderless or fullscreen</li>
-<li>Menus, HUD and text keep their 4:3 shape on wide screens</li>
-<li>Game and UI brightness sliders</li>
+<li>Reads the bike's physics every frame: speed, air time, surface under each wheel</li>
+<li>Suspension bumps, slides and landing impacts drive the vibration</li>
 </ul>
-<!-- SCREENSHOT: a menu on a wide screen, stretched (original) next to 4:3 (Better MTX) -->
-<!-- SCREENSHOT: Display Options with the Game / UI Brightness sliders -->
-</td></tr>
-
-<tr><td><b>In-game settings</b></td><td>
-<ul>
-<li>Options &gt; Better MTX: a page for every setting, saved straight away</li>
-<li>Help in the pause menu</li>
-</ul>
-<!-- SCREENSHOT: the Options > Better MTX page -->
+<img src="docs/images/terrain.jpg" width="480" alt="A wheelie on a dirt track">
 </td></tr>
 
 <tr><td><b>Discord</b></td><td>
 <ul>
 <li>Rich presence on your profile: game mode, track and what you are doing</li>
 </ul>
-<!-- SCREENSHOT: your Discord profile card showing the game status -->
+<img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
 </td></tr>
 
 <tr><td><b>Game files</b></td><td>
