@@ -51,8 +51,11 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>Pauses with a warning when the controller disconnects</li>
 <li>Controller help in the pause menu</li>
 </ul>
-<img src="docs/images/pause-help.jpg" width="480" alt="Pause menu help page with the controller layout"><br>
-<sub>Help in the pause menu</sub>
+<table>
+<tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Xbox controller</sub></td>
+<td align=center><img src="docs/images/pause-help-ps.jpg" width="320" alt="Pause menu help page with the PlayStation controller layout"><br><sub>PlayStation controller</sub></td></tr>
+</table>
+<sub>Help in the pause menu, matching the controller you use</sub>
 </td></tr>
 
 <tr><td><b>Button icons</b></td><td>
@@ -61,9 +64,11 @@ Players: see [`release/README.txt`](release/README.txt), the instructions shippe
 <li>PlayStation icons when a Sony controller is connected, Xbox icons for everything else</li>
 <li>Correct accept / back and gas prompts</li>
 </ul>
-<img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"><br>
-<img src="docs/images/icons-after.jpg" width="400" alt="Better MTX prompt: A button accept"><br>
-<sub>Original (top) and Better MTX (bottom)</sub>
+<table>
+<tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
+<tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="400" alt="Better MTX with an Xbox controller: A accept"></td></tr>
+<tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="400" alt="Better MTX with a PlayStation controller: Circle back, Cross accept"></td></tr>
+</table>
 </td></tr>
 
 <tr><td><b>Vibration</b></td><td>
