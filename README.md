@@ -43,43 +43,43 @@ Double-click `Uninstall Better MTX.bat` in the game folder. It puts the game bac
 
 Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when you report the problem. It makes things a lot easier to track down. The `README.txt` in the zip has more details too.
 
-## What you get
+## What's in it
 
 <table>
-<tr><th>Area</th><th>What it does</th></tr>
+<tr><th>What</th><th>What it does for you</th></tr>
 
 <tr><td><b>Display</b></td><td>
 <ul>
-<li>Play in a window, borderless, or the original fullscreen: your call</li>
-<li>On a wide screen, menus, HUD and text keep their proper 4:3 shape instead of getting stretched</li>
-<li>Separate brightness sliders for the game world and for the menus and HUD</li>
+<li>Play in a window, borderless, or good old fullscreen. Up to you!</li>
+<li>On a wide screen, the menus, HUD and text keep their original 4:3 shape instead of being stretched out</li>
+<li>Two brightness sliders: one for the world, one for the menus and HUD</li>
 </ul>
 <table>
-<tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Before: everything stretched</sub></td>
-<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>After: back to its real shape</sub></td></tr>
+<tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Before: stretched to fit</sub></td>
+<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>After: just like it was meant to look</sub></td></tr>
 </table>
 <img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
-<sub>Mid-race on a wide screen: the HUD keeps its shape and sits in the corners</sub><br><br>
+<sub>Mid-race on a wide screen, with the HUD tucked into the corners</sub><br><br>
 <img src="docs/images/display-options.jpg" width="480" alt="Display page: window mode, button icons, stretch UI, brightness, Discord status"><br>
-<sub>The Display page</sub>
+<sub>The Display page, where all of this lives</sub>
 </td></tr>
 
 <tr><td><b>Settings in the game</b></td><td>
 <ul>
-<li>Everything lives under <b>Options &gt; Better MTX</b>, and it saves the moment you leave a page</li>
-<li>Pages for Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense</li>
-<li>No need to dig through config files (though they're there if you want them)</li>
+<li>You'll find everything under <b>Options &gt; Better MTX</b>, and changes save as soon as you leave a page</li>
+<li>There's a page each for Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense</li>
+<li>No digging through config files needed (they're still there if that's your thing)</li>
 </ul>
 <img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu">
 </td></tr>
 
 <tr><td><b>Controllers</b></td><td>
 <ul>
-<li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers work straight away</li>
-<li>Gas on RT and brake on LT by default, or go back to the original Xbox or PS2 layouts</li>
-<li>The d-pad and sticks work in menus too</li>
-<li>Controller died mid-race? The game pauses and waits until you reconnect (or carry on with the keyboard)</li>
-<li>Forgot the controls? The pause menu has a Help page for your controller</li>
+<li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers just work, no extra tools needed</li>
+<li>RT is gas and LT is brake out of the box, or you can switch to the original Xbox or PS2 layouts</li>
+<li>Use the d-pad or the sticks to get around the menus</li>
+<li>Battery died mid-race? The game pauses and waits for you to reconnect, or you can carry on with the keyboard</li>
+<li>Need a reminder of the controls? There's a Help page in the pause menu that matches your controller</li>
 </ul>
 <table>
 <tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Help with an Xbox controller</sub></td>
@@ -89,10 +89,10 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 
 <tr><td><b>Button icons</b></td><td>
 <ul>
-<li>The game shows your controller's buttons instead of keyboard keys</li>
-<li>PlayStation icons when a Sony controller is plugged in, Xbox icons for everything else</li>
-<li>Switches as soon as you pick up the other controller</li>
-<li>Trick combos in the Trick Book use the right buttons too</li>
+<li>No more keyboard keys on screen. The game shows the buttons on your controller</li>
+<li>Plug in a PlayStation controller and you get PlayStation icons; anything else gets Xbox icons</li>
+<li>Pick up a different controller and the icons switch right away</li>
+<li>Even the trick combos in the Trick Book show the right buttons</li>
 </ul>
 <table>
 <tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
@@ -100,7 +100,7 @@ Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when
 <tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate"></td></tr>
 </table>
 <img src="docs/images/trickbook-ps.jpg" width="480" alt="Trick Book on a PlayStation controller: Can Can Lander is left, Triangle, Square"><br>
-<sub>The Trick Book on a PlayStation controller: Can Can Lander is ←, △, □</sub>
+<sub>The Trick Book with a PlayStation controller. Can Can Lander is ←, △, □</sub>
 </td></tr>
 
 <tr><td><b>Vibration</b></td><td>
