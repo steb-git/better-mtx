@@ -17,7 +17,7 @@ All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
 
 1. **Close the game** if it's open.
 2. **Download the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest).
-3. **Extract everything** into your MTX Mototrax folder (the one with `MTX.exe` in it). If Windows asks whether to replace files, say yes. Already running the widescreen fix or another ASI mod? Then you've got a `winmm.dll` already, and it's fine to keep yours. It's the same loader.
+3. **Extract everything** into your MTX Mototrax folder (the one with `MTX.exe` in it). If Windows asks whether to replace files, say yes. If you already use the widescreen fix or another ASI mod, keep your existing `winmm.dll`. It's the same loader.
 4. **Run `BetterMTX-Setup.exe`.** It patches your copy of the game and backs up everything it changes, then tells you where your settings are saved. If the game lives in Program Files, Windows will ask for permission, so click **Yes**.
 5. **Play!** Start `MTX.exe` the way you always do. It opens in a window, and if you'd rather go borderless or fullscreen, head to **Options > Better MTX > Display**.
 
@@ -32,13 +32,13 @@ All you need is MTX Mototrax for PC, already installed, and a couple of minutes.
 
 Just go through the same steps again. Your backups and settings stay exactly as they were.
 
-Coming from MTX Enhanced? Same steps. Setup removes the old `MTXEnhanced.asi` for you (you don't want both running at once) and brings your settings over. After that, you can delete the old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat`.
+Updating from MTX Enhanced (this mod's old name) works the same way. Setup removes the old `MTXEnhanced.asi`, since the two shouldn't run together, and carries your settings over. You can then delete the old `MTXEnhanced-Setup.exe` and `Uninstall MTX Enhanced.bat`.
 
 ### Uninstalling
 
 Double-click `Uninstall Better MTX.bat` in the game folder. It puts the game back the way it was, controller settings included, and removes the mod. It leaves `winmm.dll` behind in case another mod needs it.
 
-### Something not working?
+### Reporting a problem
 
 Grab `BetterMTX.log` (you'll find it next to `BetterMTX.ini`) and attach it when you report the problem. It makes things a lot easier to track down. The `README.txt` in the zip has more details too.
 
