@@ -45,40 +45,40 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 ## What's in it
 
 <table>
-<tr><th>What</th><th>What it does for you</th></tr>
+<tr><th>What</th><th>What it does</th></tr>
 
 <tr><td><b>Display</b></td><td>
 <ul>
-<li>Play in a window, borderless, or good old fullscreen. Up to you!</li>
-<li>On a wide screen, the menus, HUD and text keep their original 4:3 shape instead of being stretched out</li>
-<li>Two brightness sliders: one for the world, one for the menus and HUD</li>
+<li>Windowed, borderless and fullscreen modes</li>
+<li>On wide screens, the menus, HUD and text keep their original 4:3 proportions instead of stretching</li>
+<li>Separate brightness sliders for the 3D world and for the menus and HUD</li>
 </ul>
 <table>
 <tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Before: stretched to fit</sub></td>
-<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>After: just like it was meant to look</sub></td></tr>
+<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>After: the original 4:3 proportions</sub></td></tr>
 </table>
 <img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
-<sub>Mid-race on a wide screen, with the HUD tucked into the corners</sub><br><br>
+<sub>Mid-race on a wide screen, with the HUD in the corners</sub><br><br>
 <img src="docs/images/display-options.jpg" width="480" alt="Display page: window mode, button icons, stretch UI, brightness, Discord status"><br>
-<sub>The Display page, where all of this lives</sub>
+<sub>The Display page, which holds these settings</sub>
 </td></tr>
 
 <tr><td><b>Settings in the game</b></td><td>
 <ul>
-<li>You'll find everything under <b>Options &gt; Better MTX</b>, and changes save as soon as you leave a page</li>
-<li>There's a page each for Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense</li>
-<li>No digging through config files needed (they're still there if that's your thing)</li>
+<li>All settings are under <b>Options &gt; Better MTX</b> and save when leaving a page</li>
+<li>Separate pages for Display, Controls, Vibration, Xbox controller, DualShock 4 and DualSense</li>
+<li>No config file editing required, though <code>BetterMTX.ini</code> is still there for manual changes</li>
 </ul>
 <img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu">
 </td></tr>
 
 <tr><td><b>Controllers</b></td><td>
 <ul>
-<li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers just work, no extra tools needed</li>
-<li>RT is gas and LT is brake out of the box, or you can switch to the original Xbox or PS2 layouts</li>
-<li>Use the d-pad or the sticks to get around the menus</li>
-<li>If your controller disconnects mid-race, the game pauses until you reconnect it, or you can carry on with the keyboard</li>
-<li>The pause menu has a Help page showing the controls for your controller</li>
+<li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers work without extra tools</li>
+<li>RT accelerates and LT brakes by default, with the original Xbox and PS2 layouts available as alternatives</li>
+<li>Menus can be navigated with the d-pad or the sticks</li>
+<li>A controller disconnecting mid-race pauses the game until it reconnects, or the keyboard can take over</li>
+<li>The pause menu's Help page shows the controls for the connected controller</li>
 </ul>
 <table>
 <tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Help with an Xbox controller</sub></td>
@@ -88,10 +88,10 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 <tr><td><b>Button icons</b></td><td>
 <ul>
-<li>No more keyboard keys on screen. The game shows the buttons on your controller</li>
-<li>Plug in a PlayStation controller and you get PlayStation icons; anything else gets Xbox icons</li>
-<li>Pick up a different controller and the icons switch right away</li>
-<li>Even the trick combos in the Trick Book show the right buttons</li>
+<li>On-screen prompts show controller buttons instead of keyboard keys</li>
+<li>PlayStation controllers get PlayStation icons; all other controllers get Xbox icons</li>
+<li>The icons switch immediately when a different controller is used</li>
+<li>Trick combos in the Trick Book show the matching buttons too</li>
 </ul>
 <table>
 <tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
