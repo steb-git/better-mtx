@@ -216,6 +216,9 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 <P><i>Highly-technical terms ahead, you have been warned.</i></P>
 
+<details>
+<summary><b>How it works, building and testing</b> (click to expand)</summary>
+
 This section covers how the mod works and how to build it.
 
 Under the hood, Better MTX is two things: an ASI plugin (`BetterMTX.asi`, which Ultimate ASI Loader loads through `winmm.dll`) and a setup program that patches the player's own game files. MTX Mototrax itself runs on Neversoft's THUG engine, ported to PC by Aspyr and Beenox.
@@ -296,6 +299,8 @@ Every patch checks the original bytes before changing anything. When they don't 
 1. Bump the version in `plugin/CMakeLists.txt` (`project(... VERSION x.y.z)`) and `kVersion` in `setup.cpp`, then build.
 2. Put `BetterMTX.asi`, `BetterMTX-Setup.exe`, `BetterMTX-at3.dll`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader), `MTXMototraxWidescreenFix.asi` (AlphaYellow's release `mtxmototrax`), `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` in a `BetterMTX-x.y.z/` folder and zip it up.
 3. Test the zip on a scratch copy of the game: install it, play for a while, then uninstall.
+
+</details>
 
 ## Credits
 
