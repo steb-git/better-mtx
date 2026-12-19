@@ -12,13 +12,19 @@
 #include <shlobj.h>
 #include <tlhelp32.h>
 
+#include <commdlg.h>
+#include <opus.h>
+
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "menu_block.h"
@@ -31,7 +37,7 @@ void Log(const char*, ...) {}
 
 namespace {
 
-const char* kVersion = "1.3.2";
+const char* kVersion = "1.4.0";
 const char* kExeOrig = "01fe3db57a64097185fb8991954ef8021971a8d74bd2e259e35869dd126abd21";
 const char* kExeLaa = "36dafab235753363b4746626e42cbda0402ddca3977cb2ccd97482af8c29bf20";
 const char* kQbOrig = "a8700d598a024f792a72c5b004684cd2189eea20f25304b17e83478f556ea3be";
@@ -66,20 +72,201 @@ bool g_noReg = false;   // /noreg: leave the registry alone (testing)
 bool g_elevated = false; // /elevated: this is the relaunched administrator copy; never relaunch again
 int g_errors = 0;
 
+// ---- console output ----------------------------------------------------------------------------------------------
+// In a console window: colours, a banner and aligned status rows ("  label: text" lines become icon + label column +
+// text). Redirected (pipes, tests) or on a console without VT support: plain text as before.
+bool g_fancy = false;
+UINT g_oldCp = 0;
+DWORD g_oldMode = 0;
+HANDLE g_out = nullptr;
+std::string g_lastLabel;
+
+#define C_RESET "\x1b[0m"
+#define C_BOLD "\x1b[1m"
+#define C_DIM "\x1b[38;5;245m"
+#define C_BRAND "\x1b[38;2;255;200;0m"   // the DualShock 4 lightbar yellow
+#define C_OK "\x1b[38;2;80;220;120m"
+#define C_WARN "\x1b[38;2;255;170;40m"
+#define C_ERR "\x1b[38;2;255;85;85m"
+#define C_INFO "\x1b[38;2;110;190;255m"
+
+void ConsoleRestore() {
+    if (g_oldCp) SetConsoleOutputCP(g_oldCp);
+    if (g_out && g_oldMode) SetConsoleMode(g_out, g_oldMode);
+}
+void ConsoleInit(const char* title) {
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    char force[4] = {};
+    if (GetEnvironmentVariableA("BMTX_SETUP_COLOR", force, sizeof force) && force[0] == '1') {   // previews (piped)
+        g_fancy = true;
+        return;
+    }
+    DWORD mode = 0;
+    if (g_out && GetConsoleMode(g_out, &mode)) {   // a real console (not redirected)
+        SetConsoleTitleA(title);
+        if (SetConsoleMode(g_out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+            g_oldMode = mode;
+            g_oldCp = GetConsoleOutputCP();
+            SetConsoleOutputCP(CP_UTF8);
+            g_fancy = true;
+            std::atexit(ConsoleRestore);
+        }
+    }
+}
+// Visible width of a UTF-8 string without escape sequences.
+size_t Width(const std::string& s) {
+    size_t w = 0;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '\x1b') { while (i < s.size() && s[i] != 'm') ++i; continue; }
+        if (((unsigned char)s[i] & 0xC0) != 0x80) ++w;
+    }
+    return w;
+}
+bool Has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
+std::string Rule(int n, const char* piece = "\u2500") { std::string s; for (int i = 0; i < n; ++i) s += piece; return s; }
+
+constexpr int kBoxInner = 58;   // width inside the banner and the closing box
+bool g_section = false;        // a step tree is open (closed by the next heading or the end)
+
+// A rounded box: optional title in the top edge, then lines (may hold colour codes).
+void Box(const char* colour, const std::string& title, const std::vector<std::string>& lines) {
+    std::string top = title.empty() ? Rule(kBoxInner) : "\u2500 " + title + " " + Rule(kBoxInner - 3 - (int)Width(title));
+    std::printf("   %s\u256D%s\u256E" C_RESET "\n", colour, top.c_str());
+    for (const std::string& l : lines) {
+        const int pad = kBoxInner - 2 - (int)Width(l);
+        std::printf("   %s\u2502" C_RESET "  %s%*s%s\u2502" C_RESET "\n", colour, l.c_str(), pad > 0 ? pad : 0, "", colour);
+    }
+    std::printf("   %s\u2570%s\u256F" C_RESET "\n", colour, Rule(kBoxInner).c_str());
+}
+
+void Banner(const char* mode) {
+    if (!g_fancy) { std::printf(BMTX_NAME " %s setup, by steb-git (https://github.com/steb-git/better-mtx)\n\n", kVersion); return; }
+    const std::string title = C_BRAND C_BOLD "B E T T E R   M T X" C_RESET, ver = C_DIM "v" + std::string(kVersion) + C_RESET;
+    std::printf("\n");
+    Box(C_BRAND, "", {title + std::string(kBoxInner - 4 - Width(title) - Width(ver), ' ') + ver,
+                      std::string("for MTX Mototrax PC  " C_DIM "\u00B7" C_RESET "  ") + mode, "",
+                      C_DIM "by " C_RESET "steb-git" C_DIM "  \u00B7  https://github.com/steb-git/better-mtx" C_RESET});
+    std::printf("\n");
+}
+
+// A few seconds before any file is touched, so the player can still close the window to cancel.
+void Countdown(const std::string& mode, const std::string& game) {
+    const char* what = mode == "install" ? "Installing into" : "Removing from";
+    for (int s = 3; s > 0; --s) {
+        if (g_fancy)
+            std::printf("\r\x1b[2K   " C_DIM "%s " C_RESET "%s" C_DIM " in " C_RESET C_BOLD "%d" C_RESET C_DIM "  (close this window to cancel)" C_RESET,
+                        what, game.c_str(), s);
+        else
+            std::printf("\r%s %s in %d (close this window to cancel)  ", what, game.c_str(), s);
+        std::fflush(stdout);
+        Sleep(1000);
+    }
+    std::printf(g_fancy ? "\r\x1b[2K" : "\n");
+    std::fflush(stdout);
+}
+void CloseSection() {
+    if (g_fancy && g_section) std::printf("   " C_DIM "\u2570\u2500" C_RESET "\n");
+    g_section = false;
+}
+
+// One step: "├─ word  label           text". word = done / ok / note / warn / fail.
+void Row(const char* colour, const char* word, const std::string& label, const std::string& text) {
+    if (!g_section) { std::printf("   " C_DIM "\u2502" C_RESET "\n"); g_section = true; }
+    std::printf("   " C_DIM "\u251C\u2500" C_RESET " %s%-4s" C_RESET "  ", colour, word);
+    if (!label.empty()) std::printf(C_BOLD "%-14s" C_RESET "  ", label.c_str());
+    std::printf("%s\n", text.c_str());
+}
+
+void Print(bool error, std::string t) {
+    if (!g_fancy) { std::printf(error ? "  ERROR: %s\n" : "%s\n", t.c_str()); return; }
+    if (error) {
+        if (!t.empty()) t[0] = (char)toupper((unsigned char)t[0]);
+        Row(C_ERR, "fail", "", C_ERR + t + C_RESET);
+        g_lastLabel.clear();
+        return;
+    }
+    if (t.rfind("    ", 0) == 0) {   // continuation of the row above, under its text
+        std::printf("   " C_DIM "\u2502" C_RESET "        %*s" C_DIM "%s" C_RESET "\n", g_lastLabel.empty() ? 0 : 16, "", t.c_str() + 4);
+        return;
+    }
+    if (t.rfind("  ", 0) != 0) {   // a heading: "Installing X into <folder>" -> heading + folder
+        if (g_section) { CloseSection(); std::printf("\n"); }
+        size_t at = t.find(" into ");
+        if (at == std::string::npos) at = t.find(" from ");
+        if (at != std::string::npos && t.find(":\\", at) != std::string::npos)
+            std::printf("   " C_BOLD "%s" C_RESET "\n   " C_DIM "%s" C_RESET "\n", t.substr(0, at).c_str(),
+                        t.substr(t.find(' ', at + 1) + 1).c_str());
+        else
+            std::printf("   " C_BOLD "%s" C_RESET "\n", t.c_str());
+        g_lastLabel.clear();
+        return;
+    }
+    t = t.substr(2);
+    // what happened: a problem, nothing to do, a hint, or a change
+    const char* colour = C_OK;
+    const char* word = "done";
+    if (Has(t, "not recognised") || Has(t, "skipped") || Has(t, "could not") || Has(t, "unrecognised") ||
+        Has(t, "not the known") || Has(t, "changed after") || Has(t, "older settings page")) {
+        colour = C_WARN; word = "warn";
+    } else if (Has(t, "already") || Has(t, " kept") || Has(t, "present") || Has(t, "left in place") || Has(t, "original 2004")) {
+        colour = C_DIM; word = "ok";
+    } else if (t.rfind("window mode:", 0) == 0) {
+        colour = C_INFO; word = "note";
+    }
+    std::string label, text = t;
+    for (const char* l : {"MTX.exe", "qb.pre", "widescreen fix", "settings", "window mode", "shortcuts", "disc", "race tracks", "songs", "PSP extras", "PSP content"})
+        if (t.rfind(std::string(l) + ": ", 0) == 0) { label = l; text = t.substr(label.size() + 2); }
+    if (!label.empty()) {
+        const bool same = label == g_lastLabel;
+        g_lastLabel = label;
+        Row(colour, word, same ? std::string(14, ' ') : label, text);
+    } else {
+        g_lastLabel.clear();
+        Row(colour, word, "", text);
+    }
+}
 void Say(const char* fmt, ...) {
+    char buf[2048];
     va_list a;
     va_start(a, fmt);
-    std::vprintf(fmt, a);
+    std::vsnprintf(buf, sizeof buf, fmt, a);
     va_end(a);
-    std::printf("\n");
+    Print(false, buf);
 }
 void Fail(const char* fmt, ...) {
     ++g_errors;
-    std::printf("  ERROR: ");
+    char buf[2048];
     va_list a;
     va_start(a, fmt);
-    std::vprintf(fmt, a);
+    std::vsnprintf(buf, sizeof buf, fmt, a);
     va_end(a);
+    Print(true, buf);
+}
+
+// The closing lines and "Press Enter to close".
+void Finish(const std::string& mode) {
+    if (!g_fancy) {
+        std::printf("\n%s\n", g_errors ? "Finished with errors (see above)." :
+                    mode != "install" ? BMTX_NAME " removed." :
+                    "Done. Start the game normally. Change the settings in the game under Options > " BMTX_NAME "\n"
+                    "(they are saved to " BMTX_FILE ".ini, shown above). See README.txt for details.");
+        if (!g_quiet) { std::printf("Press Enter to close."); std::getchar(); }
+        return;
+    }
+    CloseSection();
+    std::printf("\n");
+    if (g_errors) {
+        Box(C_ERR, std::to_string(g_errors) + (g_errors == 1 ? " problem" : " problems"),
+            {"Setup could not finish: see the " C_ERR "fail" C_RESET " lines above.",
+             "Fix that, then run setup again."});
+    } else if (mode != "install") {
+        Box(C_OK, BMTX_NAME " removed", {"The game files it changed are restored (see above)."});
+    } else {
+        Box(C_OK, "All done", {"Play from the " C_BOLD "Better MTX Mototrax" C_RESET " shortcut, or MTX.exe",
+                               "Settings are in the game: " C_BOLD "Options > " BMTX_NAME C_RESET,
+                               "More help in " C_BOLD "README.txt" C_RESET});
+    }
+    if (!g_quiet) { std::printf("\n   " C_DIM "Press Enter to close..." C_RESET); std::getchar(); }
     std::printf("\n");
 }
 
@@ -425,12 +612,21 @@ bool HasOldSettingsPage(const Bytes& pre) {
     return page && old;
 }
 
+#include "psp_import.h"
+
 void PatchQb(const std::string& game) {
     std::string path = game + "\\data\\pre\\qb.pre";
     Bytes b;
     if (!ReadFileAll(path, b)) { Fail("cannot read data\\pre\\qb.pre"); return; }
     std::string h = Sha256(b);
     if (h == kQbFull2 || h == kQbRetailFull) { Say("  qb.pre: menu changes already applied"); return; }
+    {   // this version's patch with the PSP layer on top (ApplyPspLayer re-checks the layer itself)
+        Bytes m;
+        if (ReadFileAll(PspMarker(path), m) && std::string(m.begin(), m.end()) == h && !HasOldSettingsPage(b)) {
+            Say("  qb.pre: menu changes already applied");
+            return;
+        }
+    }
     bool upgrade = false;
     if (HasOldSettingsPage(b)) {   // update the page: patch the original again (the backup stays as it is)
         Bytes orig;
@@ -552,7 +748,9 @@ void Restore(const std::string& path, const char* label, bool isExe) {
     if (!ours && ReadFileAll(path, cur)) {
         if (isExe) ours = ReadFileAll(bak, old) && IsOurExe(cur, old);
         else { std::string hc = Sha256(cur), mk = ReadMarker(path); ours = hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
-                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 || (!mk.empty() && hc == mk); }
+                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 || (!mk.empty() && hc == mk);
+               Bytes pm;
+               if (!ours && ReadFileAll(PspMarker(path), pm) && std::string(pm.begin(), pm.end()) == hc) ours = true; }
     }
     if (!ours) {
         Say("  %s was changed after " BMTX_NAME " patched it; keeping your current file", label);
@@ -562,7 +760,7 @@ void Restore(const std::string& path, const char* label, bool isExe) {
     ClearReadOnly(path);
     if (MoveFileExA(bak.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         Say("  %s restored", label);
-        if (!isExe) DeleteFileA(PatchedMarker(path).c_str());
+        if (!isExe) { DeleteFileA(PatchedMarker(path).c_str()); DeleteFileA(PspMarker(path).c_str()); }
     } else Fail("could not restore %s: %s", label, ErrText(GetLastError()).c_str());
 }
 
@@ -666,6 +864,7 @@ void RemoveUserData(const std::string& game) {
 void UninstallFiles(const std::string& game) {
     Restore(game + "\\MTX.exe", "MTX.exe", true);
     Restore(game + "\\data\\pre\\qb.pre", "qb.pre", false);
+    RemovePspContent(game);
     for (const char* f : {BMTX_FILE ".asi", BMTX_OLD_FILE ".asi", "SDL3.dll"}) {
         std::string p = game + "\\" + f;
         ClearReadOnly(p);
@@ -679,7 +878,7 @@ void UninstallFiles(const std::string& game) {
     if (Exists(winmmBak)) {
         if (MoveFileExA(winmmBak.c_str(), (game + "\\winmm.dll").c_str(), MOVEFILE_REPLACE_EXISTING)) Say("  your previous winmm.dll restored");
     } else {
-        Say("  winmm.dll (the ASI loader) was left in place: other mods such as the widescreen fix use it too.");
+        Say("  winmm.dll (the ASI loader) left in place for other mods");
     }
 }
 
@@ -787,6 +986,7 @@ void Install(const std::string& game, const std::string& self) {
     if (!loader) Fail("no ASI loader found (winmm.dll); copy it from the " BMTX_NAME " zip into the game folder");
     PatchExe(game);
     PatchQb(game);
+    if (HasPspContent(game)) ApplyPspLayer(game);
     if (Exists(game + "\\" kWsFix ".asi")) {
         std::string ini = game + "\\" kWsFix ".ini";
         if (Exists(ini)) Say("  widescreen fix: present, your " kWsFix ".ini kept");
@@ -800,15 +1000,15 @@ void PrepareSettings(const std::string& game) {
     std::string dir = SettingsDir(game);
     std::string ini = dir + "\\" BMTX_FILE ".ini";
     switch (LoadConfig(dir)) {
-        case SettingsResult::Created: Say("  settings: created %s", ini.c_str()); break;
-        case SettingsResult::Converted: Say("  settings: %s updated with the new options, your choices kept (the old file is kept next to it as .ini.vN-backup)", ini.c_str()); break;
-        case SettingsResult::Existing: Say("  settings: %s kept", ini.c_str()); break;
+        case SettingsResult::Created: Say("  settings: " BMTX_FILE ".ini created"); Say("    %s", dir.c_str()); break;
+        case SettingsResult::Converted: Say("  settings: " BMTX_FILE ".ini updated with the new options, your choices kept"); Say("    %s (old file kept as .ini.vN-backup)", dir.c_str()); break;
+        case SettingsResult::Existing: Say("  settings: your " BMTX_FILE ".ini kept"); Say("    %s", dir.c_str()); break;
         case SettingsResult::Failed:
             if (Exists(ini)) Say("  settings: could not update %s (read-only or in use?); your settings are kept, new options not listed", ini.c_str());
             else Say("  settings: could not write %s; the game creates it on first start", ini.c_str());
             return;
     }
-    Say("  window mode: %s  (change [Display] WindowMode in that file: windowed, borderless or fullscreen)", g_cfg.windowMode.c_str());
+    Say("  window mode: %s (change it in the game: Options > " BMTX_NAME " > Display)", g_cfg.windowMode.c_str());
 }
 
 // A running program's exe can't be opened for writing.
@@ -853,13 +1053,14 @@ std::string AskGameFolder() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string mode = "install", game;
+    std::string mode = "install", game, iso;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (!_stricmp(a.c_str(), "install") || !_stricmp(a.c_str(), "uninstall")) mode = a;
         else if (!_stricmp(a.c_str(), "/quiet")) g_quiet = true;
         else if (!_stricmp(a.c_str(), "/noreg")) g_noReg = true;
         else if (!_stricmp(a.c_str(), "/noshortcuts")) g_noShortcuts = true;
+        else if (!_strnicmp(a.c_str(), "/psp:", 5)) iso = a.substr(5);   // add the PSP extras from this disc image
         else if (!_stricmp(a.c_str(), "/elevated")) g_elevated = true;
         else if (!_stricmp(a.c_str(), "uninstall-files")) mode = a;   // internal: elevated half of uninstall
         else game = a;
@@ -868,18 +1069,20 @@ int main(int argc, char** argv) {
     char exe[MAX_PATH];
     GetModuleFileNameA(nullptr, exe, MAX_PATH);
     std::string self = Dir(exe);
-    std::printf(BMTX_NAME " %s setup\n\n", kVersion);
+    ConsoleInit((BMTX_NAME " " + std::string(kVersion) + " Setup").c_str());
+    Banner(mode == "install" ? "Setup" : "Uninstall");
 
     if (game.empty()) game = Exists(self + "\\MTX.exe") ? self : "";
     if (game.empty() && !g_quiet) game = AskGameFolder();
     while (!game.empty() && (game.back() == '\\' || game.back() == '/')) game.pop_back();
+    if (!game.empty() && Exists(game + "\\MTX.exe") && !g_quiet && !g_elevated && !GameRunning(game)) Countdown(mode, game);
     if (game.empty() || !Exists(game + "\\MTX.exe")) {
         Fail("MTX.exe not found. Put this program in the MTX Mototrax folder (next to MTX.exe) and run it again.");
     } else if (GameRunning(game)) {
         Fail("close MTX Mototrax first, then run setup again.");
     } else if (!CanWrite(game) && g_elevated) {
         Fail("the game folder can't be written to, even as administrator (read-only drive, or blocked by");
-        Say("  Windows Security's Controlled folder access?). Copy the game somewhere else, such as C:\\Games.");
+        Say("    Windows Security's Controlled folder access?). Copy the game somewhere else, such as C:\\Games.");
     } else if (!CanWrite(game)) {
         // Program Files. The registry and %LOCALAPPDATA% belong to this (the player's) account, so the
         // uninstall does those here; only the game-folder file work runs elevated.
@@ -891,7 +1094,8 @@ int main(int argc, char** argv) {
             RemoveShortcuts(game);
             childMode = "uninstall-files";
         }
-        std::string params = childMode + " \"" + game + "\" /elevated" + (g_quiet ? " /quiet" : "") + (g_noReg ? " /noreg" : "");
+        std::string params = childMode + " \"" + game + "\" /elevated" + (g_quiet ? " /quiet" : "") + (g_noReg ? " /noreg" : "") +
+                             (iso.empty() ? "" : " \"/psp:" + iso + "\"");
         if (g_errors) params.clear();
         SHELLEXECUTEINFOA si{sizeof si};
         si.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -908,7 +1112,7 @@ int main(int argc, char** argv) {
             if (mode == "install" && code == 0) {
                 PrepareSettings(game);
                 CreateShortcuts(game);
-                if (!g_quiet) { std::printf("\nPress Enter to close."); std::getchar(); }
+                Finish(mode);
             }
             return (int)code;
         }
@@ -924,12 +1128,9 @@ int main(int argc, char** argv) {
     } else {
         Install(game, self);
         if (!g_errors) { PrepareSettings(game); CreateShortcuts(game); }
+        if (!g_errors) PspStep(game, self, iso);
     }
 
-    std::printf("\n%s\n", g_errors ? "Finished with errors (see above)." :
-                mode != "install" ? BMTX_NAME " removed." :
-                "Done. Start the game normally. Change the settings in the game under Options > " BMTX_NAME "\n"
-                "(they are saved to " BMTX_FILE ".ini, shown above). See README.txt for details.");
-    if (!g_quiet) { std::printf("Press Enter to close."); std::getchar(); }
+    Finish(mode);
     return g_errors ? 1 : 0;
 }

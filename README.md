@@ -29,12 +29,23 @@ Installing requires MTX Mototrax for PC, already installed, and takes a couple o
 4. **Run `BetterMTX-Setup.exe`.** It patches the game, backs up every file it changes, adds a **Better MTX Mototrax** shortcut to the desktop and Start menu, and shows where the settings are saved. When the game is installed in Program Files, Windows asks for permission first; click **Yes**.
 5. **Play.** Use the new shortcut, or start `MTX.exe` as usual. The game opens in a window, and borderless and fullscreen modes are under **Options > Better MTX > Display**.
 
+At the end, setup asks whether to add the **PSP extras** (see below). Answering **n** skips them, and setup offers them again whenever it runs.
+
 
 > [!TIP]
 > - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background.
 > - **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front, due to technical constraints.>
 > - A dedicated **Help** section in the pause menu has been re-added to get yourself familiarized with some of the platform-specific controls. (Initially was unused code from the console version, I was able to bring it back.)
 
+
+### PSP extras (optional)
+
+MTX Mototrax on the PSP got a few things the PC version never did: 5 more songs, better-sounding copies of the other 31, and 32 extra race tracks ("MTX Racing Track"). With your own disc image (.iso) of the PSP version (US, ULUS-10138), setup can bring them over:
+
+- Answer **y** at the end of setup and pick the .iso. It takes about a minute.
+- Got the disc image later? Run BetterMTX-Setup.exe again, and it asks again. From a command prompt, BetterMTX-Setup.exe "/psp:D:\path\to\your.iso" works as well.
+
+The PSP soundtrack then plays in place of the PC's, and the tracks show up under **Exhibition > MTX Racing Track**. None of it ships with Better MTX, and nothing is downloaded: it all comes from your disc image. The songs are converted into Better MTX's own song files, which only the game plays, so it's not a music rip either. Uninstalling removes the extras along with everything else.
 
 ### Updating
 
@@ -158,6 +169,14 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
 </td></tr>
 
+<tr><td><b>PSP extras</b></td><td>
+<ul>
+<li>Optional, from your own PSP disc image: the PSP soundtrack (5 extra songs, plus clearer copies of the other 31)</li>
+<li>32 extra race tracks under Exhibition &gt; MTX Racing Track</li>
+<li>Can be added during setup or any time later</li>
+</ul>
+</td></tr>
+
 <tr><td><b>Under the hood</b></td><td>
 <ul>
 <li>A 4 GB memory patch makes out-of-memory crashes less likely</li>
@@ -198,6 +217,7 @@ plugin/            CMake project (Visual Studio 18 2026, Win32)
     perf.*           precise frame limiter and frame pacing stats
     keys.*           keyboard state from the game window's messages (no per-frame polling)
     intro.*          Skip Intro: the startup movies (0x4F137B)
+    psp_music.*      PSP extras: plays the imported songs in place of the game's Bink music
     test.*           background test mode (hidden window, no sound; plugin/test/bgtest.ps1)
     brightness.*     brightness sliders, UI vertex colour, world pass, 4:3 UI on wide screens
     display.*        window mode: D3D9 CreateDevice/Reset wrap, ShowWindow/cursor fixes
@@ -209,10 +229,12 @@ plugin/            CMake project (Visual Studio 18 2026, Win32)
     unplug.*         controller disconnect warning
     watchdog.*       hang detection (writes a minidump next to the log)
   setup/setup.cpp  BetterMTX-Setup.exe: LAA patch, qb.pre patch, settings, shortcuts, uninstall
+  setup/psp_import.h  PSP extras: reads the disc image, converts the songs (Opus), copies the tracks
   test/            harness (loads the ASI outside the game), speaker/LED/Xbox trigger tests
 tools/             Python RE tools: mtxre.py (dis/xref/find/str), qbdis.py, thpre.py (.pre archives),
-                   menu_settings.py / menu_sliders.py (generate the setup's qb blocks), ...
-third_party/       libsbc (Apache-2.0, with a local change: see VENDORED.txt), Opus (BSD-3-Clause)
+                   menu_settings.py / menu_sliders.py / psp_layer.py (generate the setup's qb blocks), ...
+third_party/       libsbc (Apache-2.0, with a local change: see VENDORED.txt), Opus (BSD-3-Clause),
+                   at3_standalone (FFmpeg's ATRAC3plus decoder via PPSSPP, LGPL-2.1: BetterMTX-at3.dll)
 docs/              design notes and the screenshots on this page
 release/           README.txt, LICENSES.txt and the uninstall .bat that go in the zip
 ```
@@ -226,11 +248,11 @@ cmake -S plugin -B plugin/build -G "Visual Studio 18 2026" -A Win32
 cmake --build plugin/build --config Release
 ```
 
-All outputs go to `plugin/build/Release`. Besides `BetterMTX` (the plugin) and `setup` (BetterMTX-Setup.exe), the build includes a few test tools: `harness`, `speaker_test`, `ds5_haptics_test`, `led_test`, `xbox_test`, `padlist`, `sbctest` and `sbcbisect`.
+All outputs go to `plugin/build/Release`. Besides `BetterMTX` (the plugin), `setup` (BetterMTX-Setup.exe) and `at3dec` (BetterMTX-at3.dll, the decoder setup uses for the PSP songs), the build includes a few test tools: `harness`, `speaker_test`, `ds5_haptics_test`, `led_test`, `xbox_test`, `padlist`, `sbctest`, `sbcbisect` and `songcheck` (decodes a PSP extras song file to WAV).
 
 Experimental targets can go in `plugin/local.cmake`, which is included automatically when present and ignored by git, so the main build stays untouched.
 
-Changes to the menus the mod adds need the setup headers regenerated with Python 3 (`python tools/menu_sliders.py --header plugin/setup/menu_block.h` and `python tools/menu_settings.py --header plugin/setup/settings_block.h`), and the expected qb.pre hashes in `setup.cpp` updated. Setup prints the hash it found when they don't match, so they never need working out by hand.
+Changes to the menus the mod adds need the setup headers regenerated with Python 3 (`python tools/menu_sliders.py --header plugin/setup/menu_block.h`, `python tools/menu_settings.py --header plugin/setup/settings_block.h` and `python tools/psp_layer.py --header plugin/setup/psp_block.h`), and the expected qb.pre hashes in `setup.cpp` updated. Setup prints the hash it found when they don't match, so they never need working out by hand.
 
 ### Testing it
 
@@ -248,7 +270,7 @@ Every patch checks the original bytes before changing anything. When they don't 
 ### Making a release
 
 1. Bump the version in `plugin/CMakeLists.txt` (`project(... VERSION x.y.z)`) and `kVersion` in `setup.cpp`, then build.
-2. Put `BetterMTX.asi`, `BetterMTX-Setup.exe`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader), `MTXMototraxWidescreenFix.asi` (AlphaYellow's release `mtxmototrax`), `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` in a `BetterMTX-x.y.z/` folder and zip it up.
+2. Put `BetterMTX.asi`, `BetterMTX-Setup.exe`, `BetterMTX-at3.dll`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader), `MTXMototraxWidescreenFix.asi` (AlphaYellow's release `mtxmototrax`), `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` in a `BetterMTX-x.y.z/` folder and zip it up.
 3. Test the zip on a scratch copy of the game: install it, play for a while, then uninstall.
 
 ## Credits
@@ -259,6 +281,7 @@ Every patch checks the original bytes before changing anything. When they don't 
 - **[libsbc](https://github.com/google/libsbc)** and **[Opus](https://opus-codec.org)** for the DualShock 4 and DualSense speaker audio
 - **[SAxense](https://github.com/egormanga/SAxense)** by egormanga and **[dualsense-tester](https://github.com/daidr/dualsense-tester)** by Xuezhou Dai, whose notes on the DualSense haptics and speaker reports made those features possible
 - **[DS4AudioStreamer](https://github.com/asimonf/DS4AudioStreamer)** by Alberto Simon and **[Playing sound on DualShock4 from a computer](https://habr.com/ru/articles/302356/)** by a1ien_n3t on Habr, which showed how the DualShock 4 takes sound over Bluetooth
+- **[FFmpeg](https://ffmpeg.org)**'s ATRAC3plus decoder, as extracted by **[PPSSPP](https://github.com/hrydgard/ppsspp)** (at3_standalone), which reads the songs on the PSP disc image
 - **Shaalek** for the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1)
 
 ## Licenses and Legal
@@ -267,7 +290,7 @@ Better MTX is vetted by the **MIT License**, for its full print, see `LICENSE`.
 
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
 
-libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. 
+libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. ATRAC3plus decoder (`BetterMTX-at3.dll`): LGPL-2.1, source in `third_party/at3_standalone`. 
 
 MTX Mototrax Widescreen Fix: MIT (AlphaYellow), with inipp, spdlog and Zydis (MIT) and safetyhook (BSL-1.0). See `release/LICENSES.txt`.
 

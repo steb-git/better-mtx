@@ -156,6 +156,12 @@ void UiDumpFrameEnd() {
     bool f9 = KeyHeld(VK_F9);   // keys.cpp (GetAsyncKeyState here stalled frames now and then)
     if (f9 && !f9Was) {
         Log("ui dump: %zu quads, viewport %lux%lu", g_uiCur.size(), g_uiVp.Width, g_uiVp.Height);
+        for (const HudBox& e : g_hudEdgePrev)
+            Log("  edge x %7.1f..%7.1f y %7.1f..%7.1f side %s", e.lo, e.hi, e.top, e.bot,
+                e.anchor == kEdgeFree ? "free" : e.anchor < 0 ? "left" : e.anchor > 0 ? "right" : "centre");
+        for (const HudBox& e : g_hudPrev)
+            Log("  element x %7.1f..%7.1f y %7.1f..%7.1f side %s", e.lo, e.hi, e.top, e.bot,
+                e.anchor < 0 ? "left" : e.anchor > 0 ? "right" : "centre");
         for (size_t i = 0; i < g_uiCur.size(); ++i) {
             const UiQuad& q = g_uiCur[i];
             Log("  q%-4zu x %7.1f..%7.1f y %7.1f..%7.1f (%5.0f x %4.0f) tex %08X%s", i, q.lo, q.hi, q.top, q.bot,
@@ -169,38 +175,54 @@ void UiDumpFrameEnd() {
 }
 
 // Edge pieces (bars drawn from a screen edge): the inner end follows what the bar holds, the widest element whose
-// centre is inside it (the freestyle goal bar's box follows its text). Two bars from opposite edges that meet (that
-// goal bar: box from the left edge, line on to the right edge under the speedometer) share one side so they stay
-// joined (2026-12-20 screenshot: box went left with its text, line stayed, gap between them).
+// centre is inside it (the freestyle goal bar's box follows its text). Pieces that touch or nearly touch (that goal
+// bar: box from the left edge, its bottom line, the line on to the right edge under the speedometer) form one bar and
+// share one side so they stay joined (2026-12-20 screenshots: box went left with its text, line stayed squeezed, gap
+// between them; the first fix only joined pieces overlapping in height, and the box and the thin line only touch).
+// A bar holding no element follows the widest element it touches.
 void HudEdgeFrameEnd() {
     g_hudEdgePrev.clear();
     std::vector<HudBox>& e = g_hudEdgeCur;
-    const float w = (float)g_hudVp.Width;
-    for (HudBox& p : e) {
-        float best = -1;
+    const float w = (float)g_hudVp.Width, hgt = (float)g_hudVp.Height;
+    const float hTol = w * 0.05f, vTol = hgt * 0.012f;
+    auto touch = [&](const HudBox& a, const HudBox& b) {
+        return std::max(a.lo, b.lo) - std::min(a.hi, b.hi) <= hTol && std::max(a.top, b.top) - std::min(a.bot, b.bot) <= vTol;
+    };
+    const size_t n = e.size();
+    std::vector<float> ownW(n, -1);
+    for (size_t i = 0; i < n; ++i) {
+        HudBox& p = e[i];
         p.anchor = kEdgeFree;
         for (const HudBox& g : g_hudPrev) {
             const float mx = (g.lo + g.hi) * 0.5f, my = (g.top + g.bot) * 0.5f;
-            if (mx >= p.lo - 1 && mx <= p.hi + 1 && my >= p.top - 1 && my <= p.bot + 1 && g.hi - g.lo > best) {
-                best = g.hi - g.lo;
+            if (mx >= p.lo - 1 && mx <= p.hi + 1 && my >= p.top - 1 && my <= p.bot + 1 && g.hi - g.lo > ownW[i]) {
+                ownW[i] = g.hi - g.lo;
                 p.anchor = g.anchor;
             }
         }
     }
-    for (size_t i = 0; i < e.size(); ++i)
-        for (size_t j = 0; j < e.size(); ++j) {
-            HudBox &a = e[i], &b = e[j];
-            // a from the left edge, b from the right one, overlapping in height, a's inner end at or past b's
-            const bool fromLeft = a.lo <= (float)g_hudVp.X + w * 0.003f, toRight = b.hi >= (float)g_hudVp.X + w * 0.997f;
-            if (i == j || !fromLeft || !toRight || a.hi >= b.hi || b.lo <= a.lo) continue;
-            if (std::min(a.bot, b.bot) < std::max(a.top, b.top) || b.lo > a.hi + w * 0.05f) continue;
-            const int s = a.anchor != kEdgeFree ? a.anchor : b.anchor;
-            a.anchor = b.anchor = s;
-        }
+    std::vector<int> root(n);
+    for (size_t i = 0; i < n; ++i) root[i] = (int)i;
+    auto find = [&](int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; };
+    for (size_t i = 0; i < n; ++i)
+        for (size_t j = i + 1; j < n; ++j)
+            if (touch(e[i], e[j])) root[find((int)j)] = find((int)i);
+    for (size_t r = 0; r < n; ++r) {
+        if (find((int)r) != (int)r) continue;
+        int side = kEdgeFree;
+        float best = -1;
+        for (size_t i = 0; i < n; ++i)   // the widest element a piece of this bar holds
+            if (find((int)i) == (int)r && e[i].anchor != kEdgeFree && ownW[i] > best) { best = ownW[i]; side = e[i].anchor; }
+        if (side == kEdgeFree)           // none: the widest element the bar touches
+            for (const HudBox& g : g_hudPrev)
+                for (size_t i = 0; i < n; ++i)
+                    if (find((int)i) == (int)r && g.hi - g.lo > best && touch(g, e[i])) { best = g.hi - g.lo; side = g.anchor; }
+        for (size_t i = 0; i < n; ++i)
+            if (find((int)i) == (int)r) e[i].anchor = side;
+    }
     g_hudEdgePrev.swap(e);
     e.clear();
 }
-
 // Frame boundary (from DrawAllHook): group last frame's HUD quads into elements.
 void HudFrameEnd() {
     { PerfScope ps(kPerfF9); UiDumpFrameEnd(); }

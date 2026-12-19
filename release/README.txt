@@ -1,4 +1,4 @@
-Better MTX 1.3.2
+Better MTX 1.4.0
 ==================
 Quality-of-life patch for MTX Mototrax (PC, 2004): modern controllers with console button icons,
 vibration that follows the engine, brakes and ground, a windowed mode, brightness sliders, and more.
@@ -34,6 +34,8 @@ What it does
   on your Discord profile while Discord is running. Off switch: Options > Better MTX > Display.
 * Skip Intro: start straight at the menus, without the logo and intro movies (Options > Better MTX >
   Display > Skip Intro; off by default). The intro can still be watched from the game's movie list.
+* Optional PSP extras from your own PSP disc image: the PSP version's soundtrack (5 more songs, and better-
+  sounding copies of the other 31) and its 32 extra race tracks (see "PSP extras" below).
 * 4 GB memory patch for MTX.exe (fewer out-of-memory crashes).
 * Brighter menus.
 * Every feature can be switched off in one settings file, sorted by controller (see Settings).
@@ -70,6 +72,22 @@ resolution; FOVFactor widens or narrows the view). An existing one is kept.
 
 Already using another ASI mod? It uses the same winmm.dll (Ultimate ASI Loader).
 Keep the one you have if asked to overwrite; they are the same loader. Setup never replaces it.
+
+
+PSP extras (optional)
+---------------------
+MTX Mototrax on the PSP has 5 songs the PC version doesn't, its copies of the other 31 sound better
+(clearer highs), and it has 32 extra race tracks ("MTX Racing Track"). If you have your own disc image
+(.iso) of MTX Mototrax for PSP (US, ULUS-10138), setup can add them to your PC game:
+
+* At the end of setup, answer y to "Add them now?" and pick the .iso file. It takes about a minute.
+* Did it later? Just run BetterMTX-Setup.exe again; it asks again until the extras are in.
+* Or from a command prompt: BetterMTX-Setup.exe "/psp:D:\path\to\your.iso"
+
+What you get: the PSP soundtrack plays in the game in place of the PC's (the songs are converted to Better
+MTX song files in data\bettermtx-psp, which only the game plays), and Exhibition > MTX Racing Track lists the
+32 tracks. Nothing is downloaded and none of it comes with Better MTX: it is all read from your disc image.
+Uninstalling Better MTX removes the extras too.
 
 
 Window or fullscreen
@@ -209,7 +227,7 @@ Uninstall
 ---------
 Double-click "Uninstall Better MTX.bat" in the game folder.
 This restores MTX.exe, qb.pre and your old controller settings, and removes the plugin files,
-settings and the "Better MTX Mototrax" shortcuts. winmm.dll and the widescreen fix are left in place because they
+settings, the PSP extras and the "Better MTX Mototrax" shortcuts. winmm.dll and the widescreen fix are left in place because they
 work without Better MTX; delete winmm.dll and the MTXMototraxWidescreenFix files if you don't want them.
 
 
@@ -219,6 +237,8 @@ Problems?
 * No brightness sliders in Display Options: run BetterMTX-Setup.exe again (it reports what it did).
 * Xbox triggers don't vibrate: press a button once, keep the game window in front, and close
   DS4Windows / DSX / Steam Input.
+* PSP extras: setup says what it didn't like about the .iso (it must be MTX Mototrax for PSP, ULUS-10138).
+  Music still the PC's? BetterMTX.log has a "psp music:" line saying what it found.
 * Look at BetterMTX.log (same folder as BetterMTX.ini) and include it when reporting a problem.
 
 Tested with the 2004 retail data, the v0.1 community data and MTX Mototrax PRO 1.0. On modded versions Setup
@@ -231,7 +251,8 @@ Credits
 * Ultimate ASI Loader by ThirteenAG (MIT) - https://github.com/ThirteenAG/Ultimate-ASI-Loader
 * SDL 3 (zlib) - https://libsdl.org
 * libsbc by Google (Apache-2.0) - DualShock 4 speaker audio
-* Opus by Xiph.Org and others (BSD) - DualSense speaker audio
+* Opus by Xiph.Org and others (BSD) - DualSense speaker audio, PSP songs
+* FFmpeg's ATRAC3plus decoder (LGPL-2.1), via PPSSPP's at3_standalone - reads the songs on your PSP disc image
 * SAxense by egormanga - how the DualSense HD haptics report is laid out
 * dualsense-tester by Xuezhou Dai - how the DualSense speaker report is laid out and paced
 * DS4AudioStreamer by Alberto Simon - https://github.com/asimonf/DS4AudioStreamer

@@ -23,6 +23,7 @@
 #include "terrain.h"
 #include "throttle.h"
 #include "intro.h"
+#include "psp_music.h"
 #include "brightness.h"
 #include "display.h"
 #include "perf.h"
@@ -478,6 +479,7 @@ void ApplyGamePatches() {
     InstallTerrainHook();
     InstallThrottleHook();
     InstallIntroHook();
+    InstallPspMusic();
     InstallBrightness();
     InstallDisplayMode();
 }

@@ -1,0 +1,8 @@
+ATRAC3 / ATRAC3plus decoders from FFmpeg (LGPL-2.1-or-later, see COPYING.LGPLv2.1), as extracted to stand
+alone by PPSSPP: ext/at3_standalone of https://github.com/hrydgard/ppsspp at commit
+50d1ddced94712bf6d2819c9be2a027bdb86a6c2, unchanged. Only the files the decoder builds.
+
+The glue in ../at3_standalone_glue (log/memory shims, ppsspp_config.h and the three exported functions in
+at3dec.cpp) is ours and under the same licence. Together they build BetterMTX-at3.dll, a separate DLL that
+setup loads only to read the songs from the player's own PSP disc image during the PSP import. Swap it for
+your own build of these sources if you like: the three functions in at3dec.cpp are all setup uses.

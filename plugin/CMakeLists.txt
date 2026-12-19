@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BetterMTX VERSION 1.3.2 LANGUAGES C CXX)
+project(BetterMTX VERSION 1.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -21,7 +21,7 @@ add_library(BetterMTX SHARED
   src/patches.cpp
   src/audio_hook.cpp
   src/bikecolor.cpp src/terrain.cpp src/brightness.cpp src/settings_menu.cpp src/discord.cpp src/display.cpp
-  src/ds4_speaker.cpp src/ds5_haptics.cpp src/watchdog.cpp src/unplug.cpp src/perf.cpp src/keys.cpp src/test.cpp src/throttle.cpp src/intro.cpp
+  src/ds4_speaker.cpp src/ds5_haptics.cpp src/watchdog.cpp src/unplug.cpp src/perf.cpp src/keys.cpp src/test.cpp src/throttle.cpp src/intro.cpp src/psp_music.cpp
 )
 
 # google/libsbc (Apache-2.0): SBC encoder for the DualShock 4 speaker
@@ -74,8 +74,8 @@ target_compile_options(sbcbisect PRIVATE /experimental:c11atomics "/FI${CMAKE_SO
 add_executable(setup setup/setup.cpp src/config.cpp)
 set_target_properties(setup PROPERTIES OUTPUT_NAME "BetterMTX-Setup")
 target_compile_definitions(setup PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
-target_compile_options(setup PRIVATE /W4 /permissive-)
-target_link_libraries(setup PRIVATE bcrypt shell32 ole32 uuid advapi32 user32)
+target_compile_options(setup PRIVATE /W4 /permissive- /utf-8)
+target_link_libraries(setup PRIVATE bcrypt shell32 ole32 uuid advapi32 user32 comdlg32 opus)
 
 add_executable(led_test test/led_test.cpp)
 target_link_libraries(led_test PRIVATE setupapi hid)
@@ -90,3 +90,18 @@ target_link_libraries(padlist PRIVATE "${SDL3_ROOT}/lib/x86/SDL3.lib")
 
 # Optional local additions (not part of the project): plugin/local.cmake
 include("${CMAKE_SOURCE_DIR}/local.cmake" OPTIONAL)
+
+# ATRAC3plus decoder for the PSP import (setup): FFmpeg's decoder as separated out by PPSSPP (ext/at3_standalone,
+# LGPL-2.1-or-later, unmodified; see VENDORED.txt), built as its own DLL with small stand-in headers for PPSSPP's.
+set(AT3_ROOT "${CMAKE_SOURCE_DIR}/../third_party/at3_standalone")
+add_library(at3dec SHARED "${CMAKE_SOURCE_DIR}/../third_party/at3_standalone_glue/at3dec.cpp"
+    "${AT3_ROOT}/atrac.cpp" "${AT3_ROOT}/atrac3.cpp" "${AT3_ROOT}/atrac3plus.cpp" "${AT3_ROOT}/atrac3plusdec.cpp"
+    "${AT3_ROOT}/atrac3plusdsp.cpp" "${AT3_ROOT}/get_bits.cpp" "${AT3_ROOT}/compat.cpp" "${AT3_ROOT}/fft.cpp" "${AT3_ROOT}/mem.cpp")
+set_target_properties(at3dec PROPERTIES OUTPUT_NAME "BetterMTX-at3")
+target_include_directories(at3dec PRIVATE "${AT3_ROOT}" "${CMAKE_SOURCE_DIR}/../third_party/at3_standalone_glue")
+target_compile_definitions(at3dec PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+target_compile_options(at3dec PRIVATE /W0)
+
+# Decodes a Better MTX song file (PSP import) to WAV, for checks
+add_executable(songcheck test/songcheck.cpp)
+target_link_libraries(songcheck PRIVATE opus)
