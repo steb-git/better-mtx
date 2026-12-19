@@ -49,6 +49,9 @@ MTX Mototrax on the PSP got a few things the PC version never did: 5 more songs,
 - Answer **y** at the end of setup and pick the .iso. It takes about a minute.
 - Got the disc image later? Run BetterMTX-Setup.exe again, and it asks again. From a command prompt, BetterMTX-Setup.exe "/psp:D:\path\to\your.iso" works as well.
 
+<img src="docs/images/setup-psp.png" width="600" alt="Setup after installing: every step done, then the PSP extras question, Add them now? [y/N]"><br>
+<sub>The end of setup, asking about the PSP extras</sub>
+
 The 5 songs only the PSP version has:
 
 | Band | Song |
