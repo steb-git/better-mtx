@@ -243,7 +243,7 @@ Every patch checks the original bytes before changing anything. When they don't 
 
 - **AlphaYellow** for the [MTX Mototrax Widescreen Fix](https://github.com/alphayellow1/AlphaYellowWidescreenFixes), included in the zip
 - **ThirteenAG** for the [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
-- **[SDL](https://libsdl.org)** for controller support
+- **[SDL](https://libsdl.org)** for controller support _(thank god for whoever invented the SDL driver suite. i love you so much.)_
 - **[libsbc](https://github.com/google/libsbc)** and **[Opus](https://opus-codec.org)** for the DualShock 4 and DualSense speaker audio
 - **[SAxense](https://github.com/egormanga/SAxense)** by egormanga and **[dualsense-tester](https://github.com/daidr/dualsense-tester)** by Xuezhou Dai, whose notes on the DualSense haptics and speaker reports made those features possible
 - **Shaalek** for the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1)
