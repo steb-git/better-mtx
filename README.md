@@ -143,8 +143,6 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate"></td></tr>
 <tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate"></td></tr>
 </table>
-<img src="docs/images/trickbook-ps.jpg" width="480" alt="Trick Book on a PlayStation controller: Can Can Lander is left, Triangle, Square"><br>
-<sub>The Trick Book with a PlayStation controller. Can Can Lander is ←, △, □</sub>
 </td></tr>
 
 <tr><td><b>Vibration</b></td><td>
