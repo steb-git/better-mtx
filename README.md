@@ -248,7 +248,7 @@ Every patch checks the original bytes before changing anything. When they don't 
 - **[SAxense](https://github.com/egormanga/SAxense)** by egormanga and **[dualsense-tester](https://github.com/daidr/dualsense-tester)** by Xuezhou Dai, whose notes on the DualSense haptics and speaker reports made those features possible
 - **Shaalek** for the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1)
 
-## Licences and Legal
+## Licenses and Legal
 
 Better MTX is vetted by the **MIT License**, for its full print, see `LICENSE`. 
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
