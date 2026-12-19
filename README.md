@@ -179,6 +179,10 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>32 extra race tracks under Exhibition &gt; MTX Racing Track</li>
 <li>Can be added during setup or any time later</li>
 </ul>
+<table>
+<tr><td align=center><img src="docs/images/psp-tracks.jpg" width="320" alt="The MTX Racing Track menu listing the PSP's tracks: Attica, Bakersfield, Belleville, Bellmead and more"><br><sub>The PSP's 32 tracks, under Exhibition</sub></td>
+<td align=center><img src="docs/images/psp-playlist.jpg" width="320" alt="The Playlist with the PSP soundtrack, from Fear to The Stooges"><br><sub>The PSP soundtrack in the Playlist</sub></td></tr>
+</table>
 </td></tr>
 
 <tr><td><b>Under the hood</b></td><td>
