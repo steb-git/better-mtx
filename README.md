@@ -39,7 +39,8 @@ At the end, setup asks whether to add the **PSP extras** (see below). Answering 
 
 
 > [!TIP]
-> - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background. Make sure that they're fully unbound and disconnected before playing.
+> - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background.
+> - Make sure that they're fully unbound and disconnected before playing.
 
 
 ### PSP extras (optional)
