@@ -14,7 +14,9 @@ Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC re
 
 It lets you experience the game as if it were on Console, with better controller support (we mean, **COMPLETE support** for DualShock 4, DualSense specific features, and XBOX mappings), and the same fast-paced motocross action that you're after.
 
-Better MTX not just further optimizes the game for modern hardware by adding UI fixes and careful code refactoring, it also brings back certain features which were once **exclusive** to console! Optionally, you can provide your own dump of the game for the PSP and the setup will add **5 bonus tracks** (plus all the existing music tracks in better quality), and **32 new racetracks** for you to try out! Along with the **Help** page that were unused in the PC version that auto-adapts depending on your current controller.
+Better MTX not just further optimizes the game for modern hardware by adding UI fixes and careful code refactoring, it also brings back certain features which were once **exclusive** to console! 
+
+Optionally, you can provide your own dump of the game for the PSP and the setup will add **5 bonus tracks** (plus all the existing music tracks in better quality), and **32 new racetracks** for you to try out! Along with the **Help** page that were unused in the PC version that auto-adapts depending on your current controller.
 
 A copy of the game is required, as none of its files are included here. The setup program works on the existing installation, backs up every file it changes, and can restore them at any time.
 
