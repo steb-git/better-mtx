@@ -17,6 +17,7 @@ What it does
 * On wide screens the menus, HUD, text and videos keep their 4:3 shape in the middle instead of being
   stretched; the 3D world and full-screen backgrounds still fill the screen.
 * Only one copy of the game runs at a time: starting it again brings the running game to the front.
+* Includes AlphaYellow's widescreen fix: the game renders at your screen's resolution with a wider view.
 * Settings in the game: Options > Better MTX, with pages for Display, Controls, Vibration, Xbox,
   DualShock 4 and DualSense. Changes apply and are saved when you leave a page (Done or Back).
 * Brightness sliders in the game: Options > Game Options > Display Options > "Game Brightness"
@@ -59,7 +60,12 @@ Setup removes the old MTXEnhanced.asi (both must never be loaded together), and 
 (MTXEnhanced.ini) and backups are taken over under the new name, with all your choices kept.
 You can delete the old "Uninstall MTX Enhanced.bat" and MTXEnhanced-Setup.exe afterwards.
 
-Already using the widescreen fix or another ASI mod? Both use winmm.dll (Ultimate ASI Loader).
+Widescreen: the zip includes AlphaYellow's MTX Mototrax Widescreen Fix (MTXMototraxWidescreenFix.asi),
+which makes the game render at your screen's resolution with a wider field of view. Setup creates its
+settings file, MTXMototraxWidescreenFix.ini, if you don't have one (Width/Height 0 = your screen's
+resolution; FOVFactor widens or narrows the view). An existing one is kept.
+
+Already using another ASI mod? It uses the same winmm.dll (Ultimate ASI Loader).
 Keep the one you have if asked to overwrite; they are the same loader. Setup never replaces it.
 
 
@@ -81,7 +87,7 @@ Window size: Options > Better MTX > Display > Window Size: Fit Screen (as large 
 You can also drag the window's edges (the picture keeps its shape) or use the maximize button
 (black bars fill the rest of the screen if its shape is different). In BetterMTX.ini: [Display] WindowSize,
 for example WindowSize=1600x900.
-The game still renders at its own resolution (set it in the game's own options or the widescreen fix);
+The game still renders at the widescreen fix's resolution (Width/Height in MTXMototraxWidescreenFix.ini);
 the window scales the picture.
 
 
@@ -191,7 +197,8 @@ Uninstall
 ---------
 Double-click "Uninstall Better MTX.bat" in the game folder.
 This restores MTX.exe, qb.pre and your old controller settings, and removes the plugin files,
-settings and the "Better MTX Mototrax" shortcuts. winmm.dll is left in place because other mods use it; delete it if nothing else needs it.
+settings and the "Better MTX Mototrax" shortcuts. winmm.dll and the widescreen fix are left in place because they
+work without Better MTX; delete winmm.dll and the MTXMototraxWidescreenFix files if you don't want them.
 
 
 Problems?
@@ -206,4 +213,14 @@ Tested with the 2004 retail data, the v0.1 community data and MTX Mototrax PRO 1
 finds the menu scripts by their content (it says "a modded version"); anything the plugin
 does not recognise is skipped rather than patched, so the game still starts.
 
-Credits and licences: see LICENSES.txt.
+Credits
+-------
+* MTX Mototrax Widescreen Fix by AlphaYellow (MIT) - https://github.com/alphayellow1/AlphaYellowWidescreenFixes
+* Ultimate ASI Loader by ThirteenAG (MIT) - https://github.com/ThirteenAG/Ultimate-ASI-Loader
+* SDL 3 (zlib) - https://libsdl.org
+* libsbc by Google (Apache-2.0) - DualShock 4 speaker audio
+* Opus by Xiph.Org and others (BSD) - DualSense speaker audio
+* SAxense by egormanga - how the DualSense HD haptics report is laid out
+* dualsense-tester by Xuezhou Dai - how the DualSense speaker report is laid out and paced
+* MTX PRO mod by Shaalek - tested alongside Better MTX
+Full licence texts: LICENSES.txt.

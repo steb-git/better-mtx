@@ -49,7 +49,13 @@ const char* kQbFull2Old = "68708a406ec55e30413cbb1ea5413b3f0896cb9ab5b81c6997863
 const char* kQbRetailFullOld = "1d8bdd53e2d3062eee3c80aced97b2aaea7016ff8436d929c20522422af2a909";
 // scripts\MotoX\MotoxGenericVmenu.qb (decompressed) as shipped in 2004; also unchanged in MTX PRO 1.0's qb.pre.
 const char* kGenericVmenuOrig = "c7c04ba4d26bfc65f3a3555b8d30e41eb7ad78e2267e77458bdec2b4b75a7a8e";
-const char* kPayload[] = {BMTX_FILE ".asi", "SDL3.dll", "winmm.dll"};
+// AlphaYellow's MTX Mototrax Widescreen Fix v1.2 (MIT, github.com/alphayellow1/AlphaYellowWidescreenFixes, release
+// "mtxmototrax"): renders at the screen's resolution and widens the field of view. Shipped in the zip since 1.3.0. Its
+// settings file is not in the zip, so extracting never overwrites a player's own: setup writes the release's default
+// (Width/Height 0 = the desktop resolution) when there is none, and the fix stays when Better MTX is uninstalled.
+#define kWsFix "MTXMototraxWidescreenFix"
+const char* kWsFixIni = "[WidescreenFix]\r\nEnabled=true\r\n\r\n[Settings]\r\nWidth=0\r\nHeight=0\r\nFOVFactor=1.0\r\n";
+const char* kPayload[] = {BMTX_FILE ".asi", "SDL3.dll", "winmm.dll", kWsFix ".asi"};
 const char* kSettingsKey = "Software\\Aspyr Media\\MTX: MotoTrax\\Settings";
 
 bool g_quiet = false;
@@ -758,7 +764,7 @@ void Install(const std::string& game, const std::string& self) {
         for (const char* f : kPayload) {
             std::string src = self + "\\" + f, dst = game + "\\" + f;
             if (!std::strcmp(f, "winmm.dll") && haveLoader) continue;   // keep the player's ASI loader
-            if (!Exists(src)) { if (std::strcmp(f, "winmm.dll")) Fail("%s is missing next to the setup program", f); continue; }
+            if (!Exists(src)) { if (std::strcmp(f, "winmm.dll") && std::strcmp(f, kWsFix ".asi")) Fail("%s is missing next to the setup program", f); continue; }
             ClearReadOnly(dst);
             if (!CopyFileA(src.c_str(), dst.c_str(), FALSE)) Fail("could not copy %s: %s", f, ErrText(GetLastError()).c_str());
         }
@@ -778,6 +784,12 @@ void Install(const std::string& game, const std::string& self) {
     if (!loader) Fail("no ASI loader found (winmm.dll); copy it from the " BMTX_NAME " zip into the game folder");
     PatchExe(game);
     PatchQb(game);
+    if (Exists(game + "\\" kWsFix ".asi")) {
+        std::string ini = game + "\\" kWsFix ".ini";
+        if (Exists(ini)) Say("  widescreen fix: present, your " kWsFix ".ini kept");
+        else if (WriteFileAll(ini, Bytes(kWsFixIni, kWsFixIni + std::strlen(kWsFixIni)))) Say("  widescreen fix: " kWsFix ".ini created (resolution follows your screen)");
+        else Fail("could not create %s: %s", ini.c_str(), ErrText(GetLastError()).c_str());
+    }
 }
 // Create BetterMTX.ini (or take over / convert an older one) now, so settings such as the window mode can be changed
 // before the first start. Runs as the player, so %LOCALAPPDATA% is theirs when the game is in Program Files.

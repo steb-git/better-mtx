@@ -12,7 +12,7 @@ Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC re
 A copy of the game is required, as none of its files are included here. The setup program works on the existing installation, backs up every file it changes, and can restore them at any time.
 
 > [!TIP]
-> Best paired with the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1) by Shaalek, and [MTX Mototrax Widescreen FOV Fix](https://community.pcgamingwiki.com/files/file/3380-mtx-mototrax-widescreen-fov-fix/) by AlphaYellow for the best experience!
+> Best paired with the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1) by Shaalek for the best experience! The [MTX Mototrax Widescreen Fix](https://github.com/alphayellow1/AlphaYellowWidescreenFixes/releases/tag/mtxmototrax) by AlphaYellow now comes included.
 
 ## How to install
 
@@ -22,7 +22,7 @@ Installing requires MTX Mototrax for PC, already installed, and takes a couple o
 
 1. **Close the game** if it is running.
 2. **Download the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest).
-3. **Extract everything** into the MTX Mototrax folder (the one containing `MTX.exe`), and replace files when Windows asks. An existing `winmm.dll` from the widescreen fix or another ASI mod can stay, as it is the same loader.
+3. **Extract everything** into the MTX Mototrax folder (the one containing `MTX.exe`), and replace files when Windows asks. An existing `winmm.dll` from another ASI mod can stay, as it is the same loader.
 4. **Run `BetterMTX-Setup.exe`.** It patches the game, backs up every file it changes, adds a **Better MTX Mototrax** shortcut to the desktop and Start menu, and shows where the settings are saved. When the game is installed in Program Files, Windows asks for permission first; click **Yes**.
 5. **Play.** Use the new shortcut, or start `MTX.exe` as usual. The game opens in a window, and borderless and fullscreen modes are under **Options > Better MTX > Display**.
 
@@ -54,6 +54,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 <tr><td><b>Display</b></td><td>
 <ul>
+<li>Renders at the screen's resolution with a wider field of view, through AlphaYellow's widescreen fix (included)</li>
 <li>Windowed, borderless and fullscreen modes, switchable while playing</li>
 <li>The window can be resized, minimized and maximized, with size presets from 720p to 2160p</li>
 <li>On wide screens, the menus, HUD, text and videos keep their original 4:3 proportions instead of stretching</li>
@@ -235,13 +236,22 @@ Every patch checks the original bytes before changing anything. When they don't 
 ### Making a release
 
 1. Bump the version in `plugin/CMakeLists.txt` (`project(... VERSION x.y.z)`) and `kVersion` in `setup.cpp`, then build.
-2. Put `BetterMTX.asi`, `BetterMTX-Setup.exe`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader), `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` in a `BetterMTX-x.y.z/` folder and zip it up.
+2. Put `BetterMTX.asi`, `BetterMTX-Setup.exe`, `SDL3.dll`, `winmm.dll` (Ultimate ASI Loader), `MTXMototraxWidescreenFix.asi` (AlphaYellow's release `mtxmototrax`), `README.txt`, `LICENSES.txt` and `Uninstall Better MTX.bat` in a `BetterMTX-x.y.z/` folder and zip it up.
 3. Test the zip on a scratch copy of the game: install it, play for a while, then uninstall.
+
+## Credits
+
+- **AlphaYellow** for the [MTX Mototrax Widescreen Fix](https://github.com/alphayellow1/AlphaYellowWidescreenFixes), included in the zip
+- **ThirteenAG** for the [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
+- **[SDL](https://libsdl.org)** for controller support
+- **[libsbc](https://github.com/google/libsbc)** and **[Opus](https://opus-codec.org)** for the DualShock 4 and DualSense speaker audio
+- **[SAxense](https://github.com/egormanga/SAxense)** by egormanga and **[dualsense-tester](https://github.com/daidr/dualsense-tester)** by Xuezhou Dai, whose notes on the DualSense haptics and speaker reports made those features possible
+- **Shaalek** for the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1)
 
 ## Licences and Legal
 
 Better MTX is vetted by the **MIT License**, for its full print, see `LICENSE`. 
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
-libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. See `release/LICENSES.txt`.
+libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. MTX Mototrax Widescreen Fix: MIT (AlphaYellow), with inipp, spdlog and Zydis (MIT) and safetyhook (BSL-1.0). See `release/LICENSES.txt`.
 
 MTX Mototrax's copyright is reserved to Activision and its concerned entities, this project is a fan-made initiative that respects its terms and limitations, and is in no way affiliated to any of the aforementioned entities.
