@@ -109,6 +109,10 @@ int GameInputControl(PadKind kind, int gi, bool riding) {
     // Trigger layout (default): RT gas, LT brake, X/Square clutch, LB/RB rotate; face buttons as in menus.
     static const int kTriggers[GI_COUNT] = {VBTN_A, VBTN_B, VBTN_LT, VBTN_Y, VBTN_X, VBTN_RT, VBTN_LB, VBTN_RB,
                                             VBTN_BACK, VBTN_START, VBTN_L3, VBTN_R3};
+    // In menus the game's Square is its X button (pad_option: Preview / Delete, pad_square) and L1 its left
+    // trigger (pad_l1), as in the original PC/Xbox layout; on the bike X is the clutch and LT the brake.
+    if (!riding && gi == GI_Square) return VBTN_X;
+    if (!riding && gi == GI_L1) return VBTN_LT;
     return kTriggers[gi];
 }
 
@@ -211,6 +215,7 @@ static void LoadV1() {
 
 static void LoadV2() {
     g_cfg.windowMode = Lower(ReadStr("Display", "WindowMode", "windowed"));
+    g_cfg.windowSize = Lower(ReadStr("Display", "WindowSize", "fit"));
     g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 100);
     g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 100);
     g_cfg.buttonPrompts = Lower(ReadStr("Display", "ButtonPrompts", "auto"));
@@ -253,6 +258,11 @@ static void LoadV2() {
     g_cfg.ds5Lightbar = ReadB("DualSense", "Lightbar", true);
     g_cfg.ds5LightbarColor = ParseColor(ReadStr("DualSense", "LightbarColor", "FFC800"), 0xFFC800);
     g_cfg.ds5LightbarBikeColor = ReadB("DualSense", "BikeColor", true);
+    g_cfg.ds5HdHaptics = ReadB("DualSense", "HDHaptics", true);
+    g_cfg.ds5HapticStrength = ReadF("DualSense", "HapticStrength", 1.0f);
+    g_cfg.ds5SpeakerBoost = ReadF("DualSense", "SpeakerBoost", 1.0f);   // not written to the ini
+    g_cfg.ds5SpeakerPreGain = ReadI("DualSense", "SpeakerPreGain", 4);   // not written to the ini
+    g_cfg.ds5SpeakerKbps = ReadI("DualSense", "SpeakerKbps", 160);   // not written to the ini
 
     g_cfg.discordEnable = ReadB("Discord", "Enable", true);
     g_cfg.discordAppId = ReadStr("Discord", "ApplicationID", kDiscordAppId);
@@ -265,17 +275,20 @@ static std::string F(float v) { char b[32]; std::snprintf(b, sizeof b, "%.2f", v
 static std::string B(bool v) { return v ? "1" : "0"; }
 static std::string Hex(unsigned v) { char b[16]; std::snprintf(b, sizeof b, "%06X", v); return b; }
 
-// Writes the whole settings file (version 8) from a Config (g_cfg, or the settings menu's copy).
+// Writes the whole settings file (version 9) from a Config (g_cfg, or the settings menu's copy).
 static bool WriteIni(const Config& c = g_cfg) {
     std::string s =
         "; " BMTX_NAME " settings. 1 = on, 0 = off. Delete this file to get the defaults back.\n"
         "; Easiest: change them in the game, Options > " BMTX_NAME " (saved here straight away).\n"
         "; Edits made here take effect the next time you start the game.\n"
-        "[" BMTX_FILE "]\nVersion=8\n\n"
+        "[" BMTX_FILE "]\nVersion=9\n\n"
         "[Display]\n"
         "; fullscreen = the game's own exclusive fullscreen; windowed = a window with a title bar, sized to fit\n"
         "; your screen; borderless = a borderless window covering the whole screen\n"
         "WindowMode=" + c.windowMode + "\n"
+        "; Window size (windowed): fit = as large as fits your screen, 720p / 900p / 1080p / 1440p / 2160p, or a size\n"
+        "; such as 1600x900. Drag the window edges to resize it; maximize fills the screen (black bars if needed)\n"
+        "WindowSize=" + c.windowSize + "\n"
         "; Brightness in percent, 50-150 (100 = normal). Game = the 3D world, UI = menus, HUD and text.\n"
         "GameBrightness=" + std::to_string(c.gameBrightness) + "\n"
         "UIBrightness=" + std::to_string(c.uiBrightness) + "\n"
@@ -333,7 +346,8 @@ static bool WriteIni(const Config& c = g_cfg) {
         "; Default colour as RRGGBB; BikeColor=1 switches to your bike maker's colour when known\n"
         "LightbarColor=" + Hex(c.lightbarColor) + "\n"
         "BikeColor=" + B(c.lightbarBikeColor) + "\n"
-        "; Controller speaker (Bluetooth only): menu sounds first, then your engine (quieter while a menu sound\n"
+        "; Controller speaker (Bluetooth only; this switch, the volume and the levels also apply to the DualSense):\n"
+        "; menu sounds first, then your engine (quieter while a menu sound\n"
         "; plays). Announcer = the race announcer (rider and mission voice lines are never on the speaker)\n"
         "Speaker=" + B(c.speakerEnable) + "\n"
         "; Speaker volume 0-79\n"
@@ -349,7 +363,11 @@ static bool WriteIni(const Config& c = g_cfg) {
         "AdaptiveTriggers=" + B(c.adaptiveTriggers) + "\n"
         "Lightbar=" + B(c.ds5Lightbar) + "\n"
         "LightbarColor=" + Hex(c.ds5LightbarColor) + "\n"
-        "BikeColor=" + B(c.ds5LightbarBikeColor) + "\n\n"
+        "BikeColor=" + B(c.ds5LightbarBikeColor) + "\n"
+        "; Bluetooth: engine, ground and impacts played as a waveform on the grip actuators (HD haptics).\n"
+        "; false = classic rumble. HapticStrength 0.0..2.0\n"
+        "HDHaptics=" + B(c.ds5HdHaptics) + "\n"
+        "HapticStrength=" + F(c.ds5HapticStrength) + "\n\n"
         "; ---------------- Discord ----------------\n"
         "[Discord]\n"
         "; Show what you are doing in the game on your Discord profile (mode, track, time). Discord must be\n"
@@ -392,14 +410,14 @@ SettingsResult LoadConfig(const std::string& gameDir) {
         for (int b = 0; b < PS2_COUNT; ++b) g_cfg.ps2Map[b] = ButtonForName(kPS2Defaults[b]);
         if (WriteIni()) { Log("config: created %s", Ini().c_str()); result = SettingsResult::Created; }
         else result = SettingsResult::Failed;
-    } else if (int ver = ReadI(BMTX_FILE, "Version", ReadI(BMTX_OLD_FILE, "Version", 1)); ver < 8) {   // section renamed in 1.2
+    } else if (int ver = ReadI(BMTX_FILE, "Version", ReadI(BMTX_OLD_FILE, "Version", 1)); ver < 9) {   // section renamed in 1.2; 9: 1.3 (DualSense HD haptics)
         // Older layout: keep the player's choices and rewrite the file so it lists every current option.
         if (ver < 2) LoadV1(); else LoadV2();
         // 1.2.0: Announcer = the announcer only (voice lines are never on the speaker), so back on; EngineSound
         // default 0.6 -> 1.0 (only when still at the old default).
         if (g_cfg.speakerVoice <= 0.0f) g_cfg.speakerVoice = 1.0f;
         if (std::fabs(g_cfg.speakerEngine - 0.6f) < 0.01f) g_cfg.speakerEngine = 1.0f;
-        std::string bak = Ini() + (ver < 2 ? ".v1-backup" : ver < 3 ? ".v2-backup" : ver < 4 ? ".v3-backup" : ver < 5 ? ".v4-backup" : ver < 6 ? ".v5-backup" : ver < 7 ? ".v6-backup" : ".v7-backup");
+        std::string bak = Ini() + (ver < 2 ? ".v1-backup" : ver < 3 ? ".v2-backup" : ver < 4 ? ".v3-backup" : ver < 5 ? ".v4-backup" : ver < 6 ? ".v5-backup" : ver < 7 ? ".v6-backup" : ver < 8 ? ".v7-backup" : ".v8-backup");
         CopyFileA(Ini().c_str(), bak.c_str(), TRUE);   // never overwrite an earlier backup
         if (!WriteIni()) {
             // Could not convert (read-only file, locked folder): keep the old file's values for this session.
@@ -408,7 +426,7 @@ SettingsResult LoadConfig(const std::string& gameDir) {
             for (int a = 0; a < ActionCount; ++a) g_cfg.codes[a] = CodeForControl(kDefaults[a]);
             return SettingsResult::Failed;
         }
-        Log("config: updated settings file to version 8 (old file: %s)", bak.c_str());
+        Log("config: updated settings file to version 9 (old file: %s)", bak.c_str());
         result = SettingsResult::Converted;
     }
     LoadV2();

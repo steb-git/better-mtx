@@ -21,8 +21,8 @@ Installing requires MTX Mototrax for PC, already installed, and takes a couple o
 1. **Close the game** if it is running.
 2. **Download the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest).
 3. **Extract everything** into the MTX Mototrax folder (the one containing `MTX.exe`), and replace files when Windows asks. An existing `winmm.dll` from the widescreen fix or another ASI mod can stay, as it is the same loader.
-4. **Run `BetterMTX-Setup.exe`.** It patches the game, backs up every file it changes, and shows where the settings are saved. When the game is installed in Program Files, Windows asks for permission first; click **Yes**.
-5. **Play.** Start `MTX.exe` as usual. The game opens in a window, and borderless and fullscreen modes are under **Options > Better MTX > Display**.
+4. **Run `BetterMTX-Setup.exe`.** It patches the game, backs up every file it changes, adds a **Better MTX Mototrax** shortcut to the desktop and Start menu, and shows where the settings are saved. When the game is installed in Program Files, Windows asks for permission first; click **Yes**.
+5. **Play.** Use the new shortcut, or start `MTX.exe` as usual. The game opens in a window, and borderless and fullscreen modes are under **Options > Better MTX > Display**.
 
 
 > [!TIP]
@@ -39,7 +39,7 @@ Installs of MTX Enhanced (this mod's former name) update the same way. Setup rem
 
 ### Uninstalling
 
-`Uninstall Better MTX.bat` in the game folder removes the mod and restores the original game files, controller settings included. It leaves `winmm.dll` in place, since other mods may use it.
+`Uninstall Better MTX.bat` in the game folder removes the mod and its shortcuts, and restores the original game files, controller settings included. It leaves `winmm.dll` in place, since other mods may use it.
 
 ### Reporting a problem
 
@@ -52,8 +52,9 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 <tr><td><b>Display</b></td><td>
 <ul>
-<li>Windowed, borderless and fullscreen modes</li>
-<li>On wide screens, the menus, HUD and text keep their original 4:3 proportions instead of stretching</li>
+<li>Windowed, borderless and fullscreen modes, switchable while playing</li>
+<li>The window can be resized, minimized and maximized, with size presets from 720p to 2160p</li>
+<li>On wide screens, the menus, HUD, text and videos keep their original 4:3 proportions instead of stretching</li>
 <li>Separate brightness sliders for the 3D world and for the menus and HUD</li>
 </ul>
 <table>
@@ -111,7 +112,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Xbox One and Series controllers carry the engine through RT, the brakes through LT, and bumps and landings through both triggers</li>
 <li>Controllers without trigger motors get the same feedback through the main rumble motors</li>
 <li>The DualShock 4 adds a light engine buzz</li>
-<li>The DualSense's adaptive triggers add resistance and vibration while riding</li>
+<li>The DualSense's adaptive triggers add resistance and vibration while riding, and over Bluetooth its HD haptics play the engine, the ground and every landing</li>
 </ul>
 <img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
 </td></tr>
@@ -122,6 +123,14 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Over Bluetooth, the announcer, menu sounds and engine play through the controller's speaker</li>
 </ul>
 <img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
+</td></tr>
+
+<tr><td><b>DualSense</b></td><td>
+<ul>
+<li>Over Bluetooth, HD haptics replace plain rumble: the engine's beat follows the revs, each grip feels its own wheel, and landings and crashes hit hard</li>
+<li>The announcer, menu sounds and engine play through the controller's speaker, like on the DualShock 4</li>
+<li>The gas trigger has a light step before full throttle and buzzes with the engine</li>
+</ul>
 </td></tr>
 
 <tr><td><b>Feel the track</b></td><td>
@@ -143,6 +152,8 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <tr><td><b>Under the hood</b></td><td>
 <ul>
 <li>A 4 GB memory patch makes out-of-memory crashes less likely</li>
+<li>A bigger buffer for the game's script text fixes random crashes and freezes</li>
+<li>Quit always closes the game completely, and only one copy of the game runs at a time</li>
 <li>Brighter, more readable menu colours</li>
 <li>Every patch is verified before it is applied, and the uninstaller reverts all of them</li>
 </ul>
@@ -168,7 +179,7 @@ plugin/            CMake project (Visual Studio 18 2026, Win32)
   src/             the ASI plugin
     main.cpp         entry, settings folder, init order
     names.h          the project's name and file names (and the old ones, for upgrades)
-    config.*         BetterMTX.ini (version 8), shared with setup
+    config.*         BetterMTX.ini (version 9), shared with setup
     pads.*           SDL3 thread: controllers, virtual pads, haptic inputs
     haptics.*        vibration model per controller kind
     dinput_wrap.*    DirectInput8 wrapper presenting virtual pads to the game
@@ -180,13 +191,14 @@ plugin/            CMake project (Visual Studio 18 2026, Win32)
     discord.*        Discord rich presence
     audio_hook.*     DirectSound hooks, engine telemetry (revs)
     ds4_speaker.*    DualShock 4 Bluetooth audio (SBC via libsbc) and lightbar
+    ds5_haptics.*    DualSense Bluetooth HD haptics and speaker (Opus)
     unplug.*         controller disconnect warning
     watchdog.*       hang detection (writes a minidump next to the log)
-  setup/setup.cpp  BetterMTX-Setup.exe: LAA patch, qb.pre patch, settings, uninstall
+  setup/setup.cpp  BetterMTX-Setup.exe: LAA patch, qb.pre patch, settings, shortcuts, uninstall
   test/            harness (loads the ASI outside the game), speaker/LED/Xbox trigger tests
 tools/             Python RE tools: mtxre.py (dis/xref/find/str), qbdis.py, thpre.py (.pre archives),
                    menu_settings.py / menu_sliders.py (generate the setup's qb blocks), ...
-third_party/       libsbc (Apache-2.0, with a local change: see VENDORED.txt)
+third_party/       libsbc (Apache-2.0, with a local change: see VENDORED.txt), Opus (BSD-3-Clause)
 docs/              design notes and the screenshots on this page
 release/           README.txt, LICENSES.txt and the uninstall .bat that go in the zip
 ```
@@ -200,7 +212,7 @@ cmake -S plugin -B plugin/build -G "Visual Studio 18 2026" -A Win32
 cmake --build plugin/build --config Release
 ```
 
-All outputs go to `plugin/build/Release`. Besides `BetterMTX` (the plugin) and `setup` (BetterMTX-Setup.exe), the build includes a few test tools: `harness`, `speaker_test`, `led_test`, `xbox_test`, `padlist`, `sbctest` and `sbcbisect`.
+All outputs go to `plugin/build/Release`. Besides `BetterMTX` (the plugin) and `setup` (BetterMTX-Setup.exe), the build includes a few test tools: `harness`, `speaker_test`, `ds5_haptics_test`, `led_test`, `xbox_test`, `padlist`, `sbctest` and `sbcbisect`.
 
 Experimental targets can go in `plugin/local.cmake`, which is included automatically when present and ignored by git, so the main build stays untouched.
 
@@ -210,7 +222,7 @@ Changes to the menus the mod adds need the setup headers regenerated with Python
 
 - **`harness.exe <full path of the asi> <seconds>`** loads the plugin the same way the game does and runs its controller side. It writes `BetterMTX.log` next to the ASI, which makes it a quick check of settings and controllers without starting the game.
 - **`xbox_test.exe live`** vibrates the triggers as they are pulled, while the sticks drive the grip motors. Its window needs to stay in front.
-- **`speaker_test.exe`, `led_test.exe` and `padlist.exe`** test the DualShock 4 speaker and lightbar, and list the controllers Windows can see.
+- **`speaker_test.exe`, `led_test.exe` and `padlist.exe`** test the DualShock 4 speaker and lightbar, and list the controllers Windows can see. **`ds5_haptics_test.exe`** plays a test sound through a DualSense's speaker over Bluetooth.
 - **Setup** is tested with `BetterMTX-Setup.exe install|uninstall <folder> /quiet /noreg` on a scratch copy of the game (`MTX.exe`, `data/pre/qb.pre` and `winmm.dll`), comparing file hashes before and after.
 - **In the game,** `BetterMTX.log` lists which hooks went in (`n/n`), what each controller supports, engine revs and terrain samples, plus the average trigger output every 10 seconds.
 
@@ -228,6 +240,6 @@ Every patch checks the original bytes before changing anything. When they don't 
 
 Better MTX is vetted by the **MIT License**, for its full print, see `LICENSE`. 
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
-libsbc: Apache-2.0 (modified). See `release/LICENSES.txt`.
+libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. See `release/LICENSES.txt`.
 
 MTX Mototrax's copyright is reserved to Activision and its concerned entities, this project is a fan-made initiative that respects its terms and limitations, and is in no way affiliated to any of the aforementioned entities.

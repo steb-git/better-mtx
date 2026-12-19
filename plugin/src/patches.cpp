@@ -168,7 +168,9 @@ void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     if (player < 0 || player >= PadsVirtualCount()) return;
     PadState s = PadsGet(player);
     if (!s.connected) return;
-    bool riding = EngineRunning();
+    // On the bike = the player's bike physics is ticking (stops while paused) and not the front end / main menu
+    // demo / paddock, where other bikes' engines run. Without the physics hook: an engine is running, as before.
+    bool riding = TerrainHookActive() ? PlayerRiding() && !GameInFrontEnd() && !GameInPaddock() : EngineRunning();
 
     uint8_t b1 = self[0x1E], b2 = self[0x1F];
     auto value = [&](int gi) {
@@ -260,12 +262,29 @@ uint8_t GasGlyph(int vbtn, bool ps) {
 // Button codes in text: \b<digit/letter> = 0..31. 22 (\bm) and 23 (\bn) are "accept" and "back"; the PC
 // build only turned those into Enter/Esc names on its keyboard path, so on the icon path they fell
 // through to icon 0 (Triangle). Map them to the real accept/back buttons (Cross/A, Circle/B).
+// 24 (\bo, "Preview" in the Playlist, "Delete") is pad_option, the game's X/Square on PC: shown as the button
+// that sends Square in menus. (25 \bp = pad_space = Y/Triangle already lands on icon 0; no game text uses
+// \m codes from 24 up, so this doesn't touch meta lookups.) Codes 24-31 have no glyph of their own: the
+// Xbox table in MenuButtonRemap.qb says which event each one is.
 using ParseButton_t = int(__cdecl*)(const char*);
 int __cdecl ParseButtonHook(const char* p) {
     int n = ((ParseButton_t)0x401E90)(p);
     if (!g_glyphPrompts) return n;   // keyboard names: the game's own Enter / Esc
     if (n == 22) return 3;
     if (n == 23) return 2;
+    auto glyph = [](uint8_t c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+    const PadKind kind = (PadKind)g_p1Kind.load();
+    if (n == 24) {
+        uint8_t c = GasGlyph(GameInputControl(kind, GI_Square, false), g_psPrompts);
+        if (c) return glyph(c);
+    }
+    // 26 / 27 (\bq \br "Rotate" in the bike shop) = pad_l2 / pad_r2 = the Xbox White / Black buttons, which the
+    // pad sends from the rotate controls (+0x30 bits). Shown as those buttons (LB/RB -> L1/R1 in the PlayStation
+    // font); the Xbox font has no LB/RB, so there White / Black (glyphs 16 / 17, L2 / R2 in the PS font).
+    if (n == 26 || n == 27) {
+        uint8_t c = GasGlyph(GameInputControl(kind, n == 26 ? GI_RotL : GI_RotR, false), g_psPrompts);
+        return c ? glyph(c) : n == 26 ? 16 : 17;
+    }
     return n;
 }
 
@@ -334,6 +353,21 @@ void PatchPrompts() {
 
 }  // namespace
 
+// The game's permanent string pool (0x4108A0, used while scripts load): text is appended to one buffer of
+// 280,000 bytes / 8,000 entries set up at 0x409DF1 (push 8000; push 0x445C0; call 0x410980), with no bounds
+// check. The stock scripts nearly fill it; with Better MTX's menu text (and more so with other script mods) it ran
+// past the end and overwrote whatever followed on the heap: found 2026-12-19 with page heap (write at
+// 0x4108FA, 279,916 of 280,000 bytes used). That was behind the random crashes (0x5B0B01, 0x4103D3), the heap
+// freezes after races and the hangs on quit. Now 1 MB / 32,768 entries.
+static void PatchStringPool() {
+    const char want[] = "\x68\x40\x1f\x00\x00\x68\xc0\x45\x04\x00\xe8";
+    if (!Matches(0x409DF1, want, sizeof want - 1)) { Log("string pool: unexpected bytes, not enlarged"); return; }
+    uint32_t entries = 0x8000, bytes = 0x100000;
+    Write(0x409DF2, &entries, 4);
+    Write(0x409DF7, &bytes, 4);
+    Log("string pool enlarged to %u bytes, %u entries", bytes, entries);
+}
+
 void ApplyGamePatches() {
     char exe[MAX_PATH];
     GetModuleFileNameA(nullptr, exe, MAX_PATH);
@@ -356,6 +390,7 @@ void ApplyGamePatches() {
         Log("pad packet hook: unexpected bytes, skipped");
     }
     PatchPrompts();
+    PatchStringPool();
     InstallAudioHooks();
     InstallBikeColorHook();
     InstallTerrainHook();

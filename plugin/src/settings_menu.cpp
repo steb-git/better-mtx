@@ -52,6 +52,9 @@ unsigned g_ds4Custom = 0, g_ds5Custom = 0;
 bool g_ready = false;
 
 const char* kWindow[] = {"windowed", "borderless", "fullscreen"};
+// Window Size; index 6 = Custom (the last size the window was dragged to, or the one from the settings file).
+const char* kWinSize[] = {"fit", "720p", "900p", "1080p", "1440p", "2160p"};
+std::string g_customSize;
 const char* kPrompts[] = {"auto", "playstation", "xbox", "keyboard"};
 const char* kLayout[] = {"triggers", "xbox", "ps2"};
 // Lightbar presets; index 9 = Custom (the colour from the settings file at start).
@@ -85,6 +88,8 @@ struct Opt {
 Opt g_opts[] = {
     // Display
     {"window_mode", 3, [] { return IndexOf(kWindow, 3, g_edit.windowMode); }, [](int v) { g_edit.windowMode = kWindow[v]; }},
+    {"window_size", 7, [] { for (int i = 0; i < 6; ++i) if (g_edit.windowSize == kWinSize[i]) return i; return 6; },
+     [](int v) { g_edit.windowSize = v < 6 ? kWinSize[v] : g_customSize.empty() ? std::string("fit") : g_customSize; }},
     {"button_icons", 4, [] { return IndexOf(kPrompts, 4, g_edit.buttonPrompts); }, [](int v) { g_edit.buttonPrompts = kPrompts[v]; }},
     {"stretch_ui", 2, [] { return g_edit.uiKeep43 ? 0 : 1; }, [](int v) { g_edit.uiKeep43 = v == 0; }},
     {"discord", 2, [] { return g_edit.discordEnable ? 1 : 0; },
@@ -149,6 +154,7 @@ void SettingsInit() {
     for (auto& o : g_opts) o.key = Crc(o.name);
     g_ds4Custom = g_cfg.lightbarColor;
     g_ds5Custom = g_cfg.ds5LightbarColor;
+    if (IndexOf(kWinSize, 6, g_cfg.windowSize) == 0 && g_cfg.windowSize != "fit") g_customSize = g_cfg.windowSize;
     g_ready = true;
     ResetEdit();
 }
@@ -178,6 +184,10 @@ bool __cdecl MTXE_SetOption(void* params, void* /*script*/) {
         static const uint32_t kDs4Colour = Crc("ds4_colour"), kDs5Colour = Crc("ds5_colour");
         if (o->key == kDs4Colour) PadsSetLedPreview(PadKind::DualShock4, g_edit.lightbarColor);
         if (o->key == kDs5Colour) PadsSetLedPreview(PadKind::DualSense, g_edit.ds5LightbarColor);
+        // Window Mode and Window Size take effect at once (saved when the page is left)
+        static const uint32_t kWinMode = Crc("window_mode"), kWinSizeKey = Crc("window_size");
+        if (o->key == kWinMode) DisplaySetMode(g_edit.windowMode);
+        if (o->key == kWinSizeKey) DisplaySetWindowSize(g_edit.windowSize);
     }
     return true;
 }
@@ -218,6 +228,8 @@ bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
     std::string windowWas = c.windowMode, promptsWas = c.buttonPrompts;
     set(c.windowMode, e.windowMode);
     if (c.windowMode != windowWas) DisplaySetMode(c.windowMode);   // a window move now, or a reset next frame
+    set(c.windowSize, e.windowSize);
+    DisplaySetWindowSize(c.windowSize);
     set(c.buttonPrompts, e.buttonPrompts);
     if (c.buttonPrompts != promptsWas) ApplyButtonPrompts();       // icons <-> key names; the font follows
     // Controls
@@ -262,4 +274,11 @@ bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
     }
     ResetEdit();
     return true;
+}
+
+void SettingsWindowResized(const std::string& size) {
+    g_customSize = size;
+    g_cfg.windowSize = size;
+    if (g_ready) g_edit.windowSize = size;   // an open Display page shows Custom and doesn't undo it on leaving
+    SettingsSave();
 }

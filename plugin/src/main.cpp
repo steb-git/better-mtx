@@ -1,5 +1,6 @@
 // Better MTX (until 1.2.0 "MTX Enhanced"): loaded by Ultimate ASI Loader into MTX.exe.
 #include <windows.h>
+#include <tlhelp32.h>
 
 #include <cstdio>
 #include <cstring>
@@ -13,6 +14,7 @@
 #include "pads.h"
 #include "patches.h"
 #include "ds4_speaker.h"
+#include "ds5_haptics.h"
 #include "watchdog.h"
 
 #ifndef MTXE_VERSION
@@ -104,7 +106,60 @@ static HRESULT WINAPI DI8ThunkHook(HINSTANCE inst, DWORD ver, REFIID iid, LPVOID
     return HookedDirectInput8Create(inst, ver, iid, out, outer);
 }
 
+// The game's last call when it quits. Logged (a freeze after Quit then shows whether the game got this far), and
+// the controller threads are stopped first (none is left in the middle of a HID write). Then the process ends at
+// once (TerminateProcess) instead of going through ExitProcess: ExitProcess has every loaded DLL clean up first
+// (sound, graphics driver, controller DLLs), and one of them sometimes deadlocks there. Seen 2026-12-19 16:16:
+// the log reached "handing over to Windows" and the game stayed on a black screen, 30 threads, until killed.
+// By this point the game has saved and shut down everything it cares about, so the cleanup isn't needed.
+using ExitProcess_t = void(WINAPI*)(UINT);
+static ExitProcess_t g_realExitProcess = nullptr;
+static void WINAPI ExitProcessHook(UINT code) {
+    Log("game exiting (ExitProcess %u)", code);
+    SpeakerStop();
+    Ds5HapticsStop();
+    Log("plugin threads stopped, ending the process");
+    TerminateProcess(GetCurrentProcess(), code);
+    g_realExitProcess(code);   // only if TerminateProcess failed
+}
+
+// One game at a time (user 2026-12-19: starting it from the Start menu sometimes opened two or more). A second
+// MTX.exe that loads Better MTX while one is already running brings that one's window to the front and ends at
+// once, before it opens a window or touches the log. The name alone isn't trusted: a crashed game can leave a
+// process behind with no threads (can't be ended, gone after a reboot); only a live one counts.
+static bool AnotherGameRunning() {
+    static HANDLE name = CreateMutexA(nullptr, FALSE, "Local\\BetterMTX.OneGame");
+    if (!name || GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    char me[MAX_PATH];
+    GetModuleFileNameA(nullptr, me, MAX_PATH);
+    const char* base = std::strrchr(me, '\\');
+    base = base ? base + 1 : me;
+    DWORD self = GetCurrentProcessId(), other = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32 pe{sizeof pe};
+    for (BOOL ok = Process32First(snap, &pe); ok; ok = Process32Next(snap, &pe))
+        if (pe.th32ProcessID != self && pe.cntThreads > 0 && !_stricmp(pe.szExeFile, base)) other = pe.th32ProcessID;
+    CloseHandle(snap);
+    if (!other) return false;
+    struct Find { DWORD pid; HWND w; } f{other, nullptr};
+    EnumWindows([](HWND w, LPARAM l) -> BOOL {
+        auto* f = (Find*)l;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(w, &pid);
+        if (pid != f->pid || !IsWindowVisible(w) || GetWindow(w, GW_OWNER)) return TRUE;
+        f->w = w;
+        return FALSE;
+    }, (LPARAM)&f);
+    if (f.w) {
+        if (IsIconic(f.w)) ShowWindowAsync(f.w, SW_RESTORE);
+        SetForegroundWindow(f.w);
+    }
+    return true;
+}
+
 static void Init(HMODULE self) {
+    if ((uintptr_t)GetModuleHandleA(nullptr) == 0x400000 && AnotherGameRunning()) TerminateProcess(GetCurrentProcess(), 0);
     char path[MAX_PATH];
     GetModuleFileNameA(self, path, MAX_PATH);
     std::string dir = path;
@@ -117,6 +172,7 @@ static void Init(HMODULE self) {
     WritePadSettings();
     ApplyGamePatches();
     SpeakerStart();
+    Ds5HapticsStart();
     DiscordStart();
     WatchdogStart();
 
@@ -132,6 +188,11 @@ static void Init(HMODULE self) {
     } else {
         Log("ERROR: DirectInput8Create import not found");
     }
+    void* exitOrig = nullptr;
+    if (isGame && HookImport(GetModuleHandleA(nullptr), "KERNEL32.dll", "ExitProcess", (void*)&ExitProcessHook, &exitOrig))
+        g_realExitProcess = (ExitProcess_t)exitOrig;
+    else
+        Log("ExitProcess import not hooked (quit is not logged)");
 }
 
 BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {

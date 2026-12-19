@@ -13,6 +13,8 @@ void SettingsSave();   // write BetterMTX.ini from the current settings (game th
 #include <string>
 void SettingsMenuTitle(const std::string& title);   // from MTXE_MenuTitle: "" = a menu was left
 void SettingsPoll();                                 // every frame
+// The player resized the window by its edges (size = "WxH"): kept as the window size and saved. Game thread.
+void SettingsWindowResized(const std::string& size);
 
 bool __cdecl MTXE_GetOption(void* params, void* script);
 bool __cdecl MTXE_SetOption(void* params, void* script);

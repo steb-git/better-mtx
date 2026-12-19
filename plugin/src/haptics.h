@@ -9,6 +9,7 @@ struct HapticInputs {
     float rumbleSmall = 0;  // game force feedback, light motor 0..1
     float throttle = 0;     // gas 0..1 (whatever control carries it)
     float brake = 0;        // brake 0..1
+    float clutch = 0;       // clutch 0..1
     int gasTrigger = -1;    // trigger carrying gas: 0 = left, 1 = right, -1 = none (button)
     int brakeTrigger = -1;
     float revs = 0;         // 0..1 engine revs
@@ -49,6 +50,11 @@ struct HapticOutput {
     float shiftEnv = 0;        // sudden rev drop under throttle (gear change / landing bog): short kick
     float beatAmp = 1;         // per-beat strength, re-rolled each firing beat so the buzz isn't uniform
     float lastPhase = 0;
+    // Engine feel cut (clutch pulled, gear change) until the revs climb again
+    bool cut = false, clutchWas = false;
+    float cutRevs = 0;
+    Uint64 cutAt = 0;
+    bool r2Buzz = false;       // DualSense R2 past its resistance step: buzzing
 };
 
 void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, HapticOutput& out);

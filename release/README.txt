@@ -1,4 +1,4 @@
-Better MTX 1.2.0
+Better MTX 1.3.0
 ==================
 Quality-of-life patch for MTX Mototrax (PC, 2004): modern controllers with console button icons,
 vibration that follows the engine, brakes and ground, a windowed mode, brightness sliders, and more.
@@ -12,17 +12,22 @@ What it does
   Y/Triangle = trick 2, X/Square = clutch, LB/RB = rotate. Sticks and d-pad work in menus and riding.
 * Console button icons in menus and guides instead of keyboard keys: PlayStation icons for Sony
   controllers, Xbox icons for everything else. They switch as soon as you pick up the other controller.
-* Starts in a window (or borderless, or the original fullscreen - your choice).
-* On wide screens the menus, HUD and text keep their 4:3 shape in the middle instead of being
+* Starts in a window (or borderless, or the original fullscreen - your choice). The window can be
+  resized by its edges, minimized and maximized, and its size picked in the game (Window Size).
+* On wide screens the menus, HUD, text and videos keep their 4:3 shape in the middle instead of being
   stretched; the 3D world and full-screen backgrounds still fill the screen.
+* Only one copy of the game runs at a time: starting it again brings the running game to the front.
 * Settings in the game: Options > Better MTX, with pages for Display, Controls, Vibration, Xbox,
   DualShock 4 and DualSense. Changes apply and are saved when you leave a page (Done or Back).
 * Brightness sliders in the game: Options > Game Options > Display Options > "Game Brightness"
   (the 3D world) and "UI Brightness" (menus, HUD and text); also on the Better MTX page.
 * Vibration made for each controller (see "Vibration by controller" below).
 * DualShock 4 lightbar: yellow by default, changes to your bike maker's colour.
-* DualShock 4 speaker (Bluetooth only): menu sounds and your engine play through the controller's
-  speaker (menu sounds take priority), and the race announcer. Rider and mission voice lines stay on your speakers.
+* DualShock 4 and DualSense speaker (Bluetooth only): menu sounds and your engine play through the
+  controller's speaker (menu sounds take priority), and the race announcer. Rider and mission voice lines
+  stay on your speakers.
+* DualSense HD haptics (Bluetooth): the engine, the ground and impacts are played on the grip
+  actuators as real vibration waveforms instead of plain rumble.
 * Discord status: shows what you're doing (career race, free ride, menus...), the track and the time
   on your Discord profile while Discord is running. Off switch: Options > Better MTX > Display.
 * 4 GB memory patch for MTX.exe (fewer out-of-memory crashes).
@@ -38,14 +43,16 @@ Install
 3. Double-click BetterMTX-Setup.exe. It applies the 4 GB patch, the brighter menus, the
    brightness sliders and the Better MTX settings page to YOUR copy of the game and keeps
    backups (*.mtxe-backup).
-   It also creates the settings file BetterMTX.ini and shows where it is.
+   It also creates the settings file BetterMTX.ini and shows where it is, and adds a
+   "Better MTX Mototrax" shortcut to your desktop and Start menu.
    If the game is in Program Files, Windows will ask for permission - click Yes.
 4. Optional: pick windowed or fullscreen in the game (Options > Better MTX > Display), then restart.
-5. Start the game as usual (MTX.exe). It opens in a window unless you chose fullscreen.
+5. Start the game with the "Better MTX Mototrax" shortcut (or MTX.exe as usual). It opens in a window
+   unless you chose fullscreen.
 
 Updating from an earlier version: do the same steps. Setup keeps your original backups and
 updates your settings file with the new options, keeping all your choices (the old file is kept as
-BetterMTX.ini.v1-backup to .v7-backup).
+BetterMTX.ini.v1-backup to .v8-backup).
 
 Better MTX was called "MTX Enhanced" up to 1.2.0. Updating from MTX Enhanced works the same way:
 Setup removes the old MTXEnhanced.asi (both must never be loaded together), and your settings
@@ -67,8 +74,15 @@ Change it to one of:
   fullscreen   the game's original exclusive fullscreen
 For example, for the original fullscreen:  WindowMode=fullscreen
 Save the file and restart the game.
-The window keeps the game's resolution (set it in the game's own options or the widescreen fix)
-and scales it to the window.
+Or change it in the game: Options > Better MTX > Display > Window Mode (applies at once).
+
+Window size: Options > Better MTX > Display > Window Size: Fit Screen (as large as fits), 720p, 900p,
+1080p, 1440p, 2160p, or Custom (the size you last dragged the window to). It changes at once.
+You can also drag the window's edges (the picture keeps its shape) or use the maximize button
+(black bars fill the rest of the screen if its shape is different). In BetterMTX.ini: [Display] WindowSize,
+for example WindowSize=1600x900.
+The game still renders at its own resolution (set it in the game's own options or the widescreen fix);
+the window scales the picture.
 
 
 Brightness
@@ -102,7 +116,12 @@ DualShock 4 and DualSense (body motors)
   * The revs come from your own bike's engine sound, not the crowd or the ambience.
 
 DualSense, in addition
-  * Adaptive triggers (gas trigger vibrates with the engine, brake trigger firms up near the end).
+  * Adaptive triggers: the gas trigger has a light step before full throttle and buzzes with the engine
+    while you hold it; the buzz drops out when you pull the clutch or change gear and comes back as the
+    revs climb. The brake trigger firms up near the end.
+  * HD haptics over Bluetooth: instead of the body motors, the grip actuators play the engine (its beat
+    follows the revs), the rear wheel's ground in the right grip and the front wheel and brake in the left,
+    a handlebar shake that grows with speed, and landings and crashes. Turn off: [DualSense] HDHaptics=0.
 
 DualShock 3
   * Like the generic controllers above (big motor).
@@ -123,7 +142,7 @@ Open it with Notepad. 1 = on, 0 = off. Every option is explained inside the file
 Changes take effect the next time you start the game. Delete the file to go back to the defaults.
 
 The file is sorted like this:
-  [Display]      WindowMode, GameBrightness, UIBrightness, ButtonPrompts (auto / playstation / xbox / keyboard),
+  [Display]      WindowMode, WindowSize, GameBrightness, UIBrightness, ButtonPrompts (auto / playstation / xbox / keyboard),
                  UI4x3 (1 = UI keeps its 4:3 shape on wide screens, 0 = stretched like the original)
   [Controls]     every controller: Layout (triggers / xbox / ps2), deadzones, analog triggers
   [Vibration]    every controller: Rumble (game rumble) on/off + strength, EngineBuzz on/off + strength,
@@ -132,7 +151,8 @@ The file is sorted like this:
   [Xbox]         ImpulseTriggers on/off, TriggerStrength, EngineOnTriggers, TerrainOnTriggers, LandingKicks
   [DualShock4]   Lightbar, LightbarColor (RRGGBB), BikeColor, Speaker, SpeakerVolume (0-79),
                  Announcer / MenuSounds / EngineSound levels (0 = not on the speaker)
-  [DualSense]    AdaptiveTriggers, Lightbar, LightbarColor, BikeColor
+  [DualSense]    AdaptiveTriggers, Lightbar, LightbarColor, BikeColor, HDHaptics, HapticStrength (0.0-2.0)
+                 (the DualSense speaker uses the [DualShock4] Speaker settings)
   [Discord]      Enable, ApplicationID, ShowTrack (the track name in your status)
   [PS2Layout]    which of your buttons stands in for each PS2 button when Layout=ps2
 
@@ -144,7 +164,7 @@ Examples:
   Stronger Xbox triggers ....................... [Xbox] TriggerStrength=0.9
   Xbox: use the grip motors instead of triggers  [Xbox] ImpulseTriggers=0
   Lightbar always blue ......................... [DualShock4] LightbarColor=0040FF, BikeColor=0
-  No sound from the DualShock 4 ................ [DualShock4] Speaker=0
+  No sound from the controller speaker ......... [DualShock4] Speaker=0 (DualShock 4 and DualSense)
 
 
 Important: DS4Windows, DSX and Steam Input
@@ -162,15 +182,16 @@ Controller notes
   official driver; in DsHidMini's XInput or DS4Windows modes it works as an Xbox 360 / DualShock 4 pad.
 * Xbox 360: fully supported (USB or wireless receiver); it has no trigger motors, so the big motor
   carries the engine, brakes and ground.
-* DualShock 4 speaker: only works over Bluetooth (the controller does not show up as a Windows sound
-  device; that is normal). A USB cable or DualSense is not supported for sound yet.
+* Controller speaker (DualShock 4 and DualSense): only works over Bluetooth (the controller does not
+  show up as a Windows sound device; that is normal). Over a USB cable the speaker is not supported yet.
+* DualSense HD haptics: Bluetooth only. Over a USB cable the DualSense uses ordinary rumble.
 
 
 Uninstall
 ---------
 Double-click "Uninstall Better MTX.bat" in the game folder.
-This restores MTX.exe, qb.pre and your old controller settings, and removes the plugin files and
-settings. winmm.dll is left in place because other mods use it; delete it if nothing else needs it.
+This restores MTX.exe, qb.pre and your old controller settings, and removes the plugin files,
+settings and the "Better MTX Mototrax" shortcuts. winmm.dll is left in place because other mods use it; delete it if nothing else needs it.
 
 
 Problems?

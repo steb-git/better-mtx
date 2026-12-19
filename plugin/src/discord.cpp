@@ -228,7 +228,7 @@ DWORD WINAPI DiscordThread(void*) {
             activity = "{\"details\":\"" + Esc(details) + "\"";
             if (!state.empty()) activity += ",\"state\":\"" + Esc(state) + "\"";
             if (since) activity += ",\"timestamps\":{\"start\":" + std::to_string(since) + "}";
-            // hover text only on the logo: rider and bike ("James Stewart · Kawasaki 450F"); the small icon has none
+            // hover text only on the logo: rider and bike ("James Stewart · Kawasaki 450cc"); the small icon has none
             const bool small = g_cfg.discordSmallIcons && !icon.empty();
             activity += ",\"assets\":{\"large_image\":\"logo\",\"large_text\":\"" +
                         Esc(tooltip.empty() ? std::string("MTX Mototrax") : tooltip) + "\"";
@@ -364,8 +364,17 @@ const char* BikeMake(uint32_t make) {
 const char* BikeClass(uint32_t category) {
     if (category == Crc("cc125")) return "125cc";
     if (category == Crc("cc250")) return "250cc";
-    if (category == Crc("cc250f")) return "250F";
-    if (category == Crc("cc450f")) return "450F";
+    if (category == Crc("cc250f")) return "250cc";   // four-stroke classes, shown in cc like the rest (user)
+    if (category == Crc("cc450f")) return "450cc";
+    return nullptr;
+}
+
+// The class a bike races in (motox_career_bike_categories: category_class): the four-strokes ride with the
+// two-strokes of the class below, 250F in the 125 class, 450F in the 250 class (the bike shop: "RMZ450 ·
+// 250 Class").
+const char* RaceClass(uint32_t category) {
+    if (category == Crc("cc125") || category == Crc("cc250f")) return "125cc";
+    if (category == Crc("cc250") || category == Crc("cc450f")) return "250cc";
     return nullptr;
 }
 
@@ -398,7 +407,8 @@ bool GameMenuOpen() { return g_menuOpen; }
 
 // Game thread.
 // Discord shows: MTX Mototrax / details / state, the logo's tooltip = rider and bike.
-//   riding:  "Phoenix · Supercross"   /  "Career race · 3rd of 8 · Lap 2/3"
+//   racing:  "Phoenix · Supercross 250cc"  /  "Career race · 3rd of 8 · Lap 2/3"
+//   riding:  "Compound · Free ride"       /  "Free ride"
 //   menus:   "In the menus"           /  the menu's title ("Game Options", "Career PDA" ...)
 //   paddock: "Paddock"                /  the open menu, or "Getting ready"
 // The paddock (the bike-and-rider scene between events): read here on the game thread, for the speaker mixer
@@ -430,11 +440,11 @@ void DiscordPoll() {
     const bool paddock = m && modeName == g_modeCrc[0];
     const bool menus = GameInFrontEnd() && !paddock;
 
-    // Rider and bike (logo tooltip): "Travis Pastrana · Honda CR250F (250F)"
+    // Rider and bike (logo tooltip): "Travis Pastrana · Honda CR250F (250cc)"
     ProfileRaw pr{};
     if (skate && ReadProfileRaw(&pr)) {
         tooltip = pr.rider;
-        // "Honda CR125 (125cc)" with a model name, else "Kawasaki 450F"; the make is not repeated
+        // "Honda CR125 (125cc)" with a model name, else "Kawasaki 450cc"; the make is not repeated
         std::string model = pr.bike, bike = model;
         const char* make = BikeMake(pr.make);
         if (make && model.compare(0, strlen(make), make) != 0) bike = model.empty() ? make : make + (" " + model);
@@ -478,20 +488,24 @@ void DiscordPoll() {
         state = g_menuTitle.empty() ? "Getting ready" : g_menuTitle;
     } else {
         const char* activity = m ? m->text : "Riding";
-        // Line 2: where, and what kind of track: "Phoenix · Supercross"
+        // place, lap and class only in races: the game keeps a race running in free ride and freestyle too
+        // (career free ride reported "1st of 5 · Lap 1/3")
+        const std::string mi = m ? m->icon : "";
+        const bool raceMode = mi == "race" || mi == "series" || mi == "multiplayer" || mi == "online";
+        // Line 2: where, what kind of track and, in a race, its class (the race class of the player's bike):
+        // "Minneapolis · Supercross 250cc"
         std::string track = m && m->track && g_cfg.discordShowTrack ? LevelName(skate) : std::string();
         if (!track.empty()) {
             details = track;
-            if (const char* type = TrackType(*(uint32_t*)(skate + 0x408))) details += std::string(" \xC2\xB7 ") + type;
+            const char* type = TrackType(*(uint32_t*)(skate + 0x408));
+            if (type) details += std::string(" \xC2\xB7 ") + type;
+            if (const char* cls = raceMode ? RaceClass(pr.category) : nullptr)
+                details += (type ? std::string(" ") : std::string(" \xC2\xB7 ")) + cls;
         } else {
             details = activity;
         }
         // Line 3: the activity, and in a race the place and lap: "Career race · 3rd of 8 · Lap 2/3"
         state = track.empty() ? std::string() : activity;
-        // place and lap only in races: the game keeps a race running in free ride and freestyle too
-        // (career free ride reported "1st of 5 · Lap 1/3")
-        const std::string mi = m ? m->icon : "";
-        const bool raceMode = mi == "race" || mi == "series" || mi == "multiplayer" || mi == "online";
         racing = raceMode && ReadRaceRaw(skate, &rr);
         if (racing) {
             std::string pos = (rr.finished ? "Finished " : "") + Ordinal(rr.pos) + " of " + std::to_string(rr.riders);

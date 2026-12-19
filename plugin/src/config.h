@@ -52,9 +52,16 @@ struct Config {
     bool ds5Lightbar = true;
     unsigned ds5LightbarColor = 0xFFC800;
     bool ds5LightbarBikeColor = true;
+    bool ds5HdHaptics = true;               // DualSense over Bluetooth: waveform haptics instead of classic rumble
+    float ds5HapticStrength = 1.0f;
+    float ds5SpeakerBoost = 1.0f;           // DualSense speaker: gain on top of the DualShock 4 speaker level
+    int ds5SpeakerPreGain = 4;              // DualSense speaker preamp 0..7 (0 = not sent; 4 picked by the user
+                                            // 2026-12-19: louder, clean; boost 3 with it distorted)
+    int ds5SpeakerKbps = 160;               // DualSense speaker Opus bitrate (32..160; 96 crunches, user 2026-12-19)
 
     // Display
     std::string windowMode = "windowed";    // fullscreen | windowed | borderless
+    std::string windowSize = "fit";         // windowed: fit | 720p | 900p | 1080p | 1440p | 2160p | WxH (client size)
     int gameBrightness = 100;               // 50..150 %
     int uiBrightness = 100;
     bool uiKeep43 = true;                   // [Display] UI4x3: 2D UI keeps 4:3 proportions on wide screens

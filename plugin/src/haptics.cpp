@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "ds4_speaker.h"
+#include "ds5_haptics.h"
 #include "log.h"
 #include "patches.h"
 
@@ -72,6 +73,7 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
     float grip = g_cfg.rumble && !frontEnd ? g_cfg.rumbleScale : 0.0f;   // [Vibration] Rumble / RumbleStrength
     float heavy = std::clamp(in.rumbleBig * grip, 0.0f, 1.0f);
     float light = std::clamp(in.rumbleSmall * grip, 0.0f, 1.0f);
+    const float gameHeavy = heavy, gameLight = light;
     float g = frontEnd ? 0.0f : std::clamp(std::max(in.rumbleBig, in.rumbleSmall) * g_cfg.rumbleScale, 0.0f, 1.0f);   // game impacts only (drives trigger effects)
 
     // Shared feel signals (player 1 riding): engine firing phase, brake grind texture, terrain, landings.
@@ -137,14 +139,28 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
     //  Brake: a soft, slightly uneven drag on the heavy motor, firmer with the pull and with speed.
     //  Ground and landings: rear-wheel texture on the light motor, bumps and landings on the heavy one.
     // Revs come from the bike's own engine sound (see audio_hook: loops that rev, not ambience).
+    float feelLight = 0, feelHeavy = 0;   // the riding feel alone (no game rumble), for the DualSense HD grip layer
     if (!bigKind && riding) {
         float dt = 0.004f;   // SDL thread tick
         float prevSlow = out.revsSlow;
         out.revsSlow += (in.revs - out.revsSlow) * 0.03f;
         float climb = (out.revsSlow - prevSlow) / dt;   // revs per second
         out.accEnv = std::max(out.accEnv * 0.985f, std::clamp(climb * 0.6f, 0.0f, 1.0f) * (t > 0 ? 1.0f : 0.0f));
-        if (t > 0.4f && in.revs < out.revsSlow - 0.12f && out.shiftEnv < 0.2f) out.shiftEnv = 1.0f;   // sudden drop
+        if (t > 0.4f && in.revs < out.revsSlow - 0.12f && out.shiftEnv < 0.2f) {   // sudden drop: gear change
+            out.shiftEnv = 1.0f;
+            out.cut = true; out.cutRevs = in.revs; out.cutAt = now;
+        }
         out.shiftEnv *= 0.93f;   // ~60 ms kick
+        // Engine feel cut, like a real bike (user, 2026-12-19): pulling the clutch or changing gear stops the
+        // buzz for a moment; it comes back as soon as the revs climb again (or after 0.6 s).
+        bool clutch = in.clutch > 0.3f;
+        if (clutch && !out.clutchWas) { out.cut = true; out.cutRevs = in.revs; out.cutAt = now; }
+        out.clutchWas = clutch;
+        if (out.cut) {
+            out.cutRevs = std::min(out.cutRevs, in.revs);
+            if ((now - out.cutAt > 120 && in.revs > out.cutRevs + 0.04f) || now - out.cutAt > 600) out.cut = false;
+        }
+        const float cutK = out.cut ? 0.12f : 1.0f;
         if (out.phase < out.lastPhase) {   // new firing beat
             out.rng = out.rng * 1664525u + 1013904223u;
             out.beatAmp = 0.75f + 0.5f * ((out.rng >> 8) & 0xFFFF) / 65535.0f;
@@ -156,7 +172,7 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
             float k = g_cfg.engineRumbleScale;
             float depth = 0.55f - 0.30f * in.revs;   // low revs: distinct thumps; high revs: a tighter buzz
             float pulse = out.phase < 0.35f ? out.beatAmp : out.beatAmp * (1.0f - depth);
-            buzz = (0.08f * g_cfg.engineIdle + t * (0.04f + 0.16f * in.revs)) * pulse * k;
+            buzz = (0.08f * g_cfg.engineIdle + t * (0.04f + 0.16f * in.revs)) * pulse * k * cutK;
             load = (t * (0.10f * out.accEnv) + 0.30f * out.shiftEnv) * k;
         }
         float drag = 0;
@@ -169,16 +185,46 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
             tex = 0.35f * std::min(1.0f, terrGas);
             thump = 0.30f * std::min(1.0f, std::max(out.bumpEnv[0], out.bumpEnv[1])) + 0.5f * out.landEnv + b * 0.25f * terrBrk;
         }
-        light = std::max(light, std::min(buzz + tex, 1.0f));
-        heavy = std::max(heavy, std::min(load + drag + thump, 1.0f));
+        feelLight = std::min(buzz + tex, 1.0f);
+        feelHeavy = std::min(load + drag + thump, 1.0f);
+        light = std::max(light, feelLight);
+        heavy = std::max(heavy, feelHeavy);
     } else if (!bigKind) {
         out.accEnv = out.shiftEnv = 0;
         out.revsSlow = in.revs;
+        out.cut = out.clutchWas = false;
+    }
+    // DualSense over Bluetooth: HD haptics (ds5_haptics.cpp) play the same feel as a waveform, plus the classic
+    // grip rumble (played by the waveform as well: the actuators can't take both) and a handlebar shake that
+    // follows the speed. While they run, the classic rumble stays off.
+    if (kind == PadKind::DualSense && g_cfg.ds5HdHaptics) {
+        Ds5HapticFeed f;
+        if (riding) {
+            if (g_cfg.engineRumble)
+                f.engine = std::min(1.0f, (0.10f * g_cfg.engineIdle + t * (0.35f + 0.45f * in.revs) + 0.5f * t * out.accEnv) *
+                                              g_cfg.engineRumbleScale * (out.cut ? 0.12f : 1.0f));
+            f.revs = in.revs;
+            f.gripLight = feelLight;
+            f.gripHeavy = feelHeavy;
+            if (in.terrainValid && !in.inAir && g_cfg.groundRumble) f.speed = std::min(1.0f, in.speed / 20.0f);
+            if (g_cfg.groundRumble) {
+                f.gasTex = std::min(1.0f, terrGas);
+                f.brakeTex = std::min(1.0f, terrBrk);
+                f.thump = std::min(1.0f, 0.5f * std::max(out.bumpEnv[0], out.bumpEnv[1]) + 0.8f * out.landEnv);
+            }
+            if (g_cfg.brakeGrind && b > 0) f.brakeTex = std::max(f.brakeTex, (0.15f + 0.35f * b) * moving * std::min(out.grind, 1.3f));
+        }
+        f.impactBig = gameHeavy;
+        f.impactSmall = gameLight;
+        Ds5HapticsFeed(f);
+        if (Ds5HapticsLive()) heavy = light = 0;
     }
     // Xbox with impulse triggers: the grip motors carry only the game's own rumble (crashes, hard landings);
     // the engine and brakes are in the triggers below.
     // Body rumble: the game drives the two motors separately (PS2 DualShock actuators 1 and 0).
     // Sent at most every 12 ms so Bluetooth isn't flooded (stopping is always sent at once).
+    // DualShock 4: its motors are much stronger than the others' (user, 2026-12-19: too strong).
+    if (kind == PadKind::DualShock4) { heavy *= 0.65f; light *= 0.65f; }
     Uint16 low = U16(heavy), high = U16(light);
     bool changed = low != out.low || high != out.high;
     bool stopping = !low && !high && (out.low || out.high);
@@ -259,10 +305,21 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
                 int zones[10]; std::fill(zones, zones + 10, amp);
                 ZoneEffect(r, 0x26, zones, (Uint8)(25 + g * 20));
             } else if (riding) {
-                // Engine through the throttle: vibration pitch follows the revs (quantised to limit traffic).
-                int amp = 1 + (int)(in.revs * 2.0f + in.throttle);
-                int zones[10]; std::fill(zones, zones + 10, amp);
-                ZoneEffect(r, 0x26, zones, (Uint8)(15 + 5 * (int)(in.revs * 8.0f)));
+                // Riding (user, 2026-12-19): a resistance step in the first third of the pull, then past it the
+                // throttle buzzes like a real bike's, stronger and faster with the revs and the pull (quantised
+                // to limit traffic). The trigger can't resist and buzz at once, so it switches at the step
+                // (with some overlap so it doesn't flicker). Clutch / gear change: the buzz stops until the revs
+                // climb again (out.cut).
+                if (t > 0.35f) out.r2Buzz = true;
+                else if (t < 0.25f) out.r2Buzz = false;
+                if (out.r2Buzz && !out.cut) {
+                    int amp = 3 + (int)(in.revs * 3.0f + t * 2.0f);
+                    int zones[10]; std::fill(zones, zones + 10, amp);
+                    ZoneEffect(r, 0x26, zones, (Uint8)(30 + 6 * (int)(in.revs * 8.0f)));
+                } else {
+                    const int step[10] = {0, 2, 4, 6, 6, 3, 3, 3, 4, 4};
+                    ZoneEffect(r, 0x21, step);
+                }
             } else {
                 // Throttle: light spring that firms up towards full gas.
                 const int throttle[10] = {1, 1, 2, 2, 2, 3, 3, 3, 4, 4};

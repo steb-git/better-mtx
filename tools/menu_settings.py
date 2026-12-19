@@ -53,6 +53,7 @@ def texts(*labels): return [l for l in labels]
 OPTION_LISTS = {
     'mtxe_arr_off_on': ['Off', 'On'],
     'mtxe_arr_window': ['Windowed', 'Borderless', 'Fullscreen'],
+    'mtxe_arr_winsize': ['Fit Screen', '720p', '900p', '1080p', '1440p', '2160p', 'Custom'],
     'mtxe_arr_icons': ['Auto', 'PlayStation', 'Xbox', 'Keyboard'],
     'mtxe_arr_layout': ['Triggers', 'Classic', 'PS2'],
     'mtxe_arr_pct': ['Off'] + [str(v) for v in range(10, 151, 10)],          # 16
@@ -141,11 +142,12 @@ def items_def(name, items):
 PAGES = [
     ('display', 'Display', False, [
         option_item(1, 'Window Mode', 'window_mode', 'mtxe_arr_window'),
-        option_item(2, 'Button Icons', 'button_icons', 'mtxe_arr_icons'),
-        option_item(3, 'Stretch UI', 'stretch_ui', 'mtxe_arr_off_on'),
-        brightness_item(4, 'Game Brightness', 'game'),
-        brightness_item(5, 'UI Brightness', 'ui'),
-        option_item(6, 'Discord Status', 'discord', 'mtxe_arr_off_on'),
+        option_item(2, 'Window Size', 'window_size', 'mtxe_arr_winsize'),
+        option_item(3, 'Button Icons', 'button_icons', 'mtxe_arr_icons'),
+        option_item(4, 'Stretch UI', 'stretch_ui', 'mtxe_arr_off_on'),
+        brightness_item(5, 'Game Brightness', 'game'),
+        brightness_item(6, 'UI Brightness', 'ui'),
+        option_item(7, 'Discord Status', 'discord', 'mtxe_arr_off_on'),
     ]),
     ('controls', 'Controls', False, [
         option_item(1, 'Layout', 'layout', 'mtxe_arr_layout'),

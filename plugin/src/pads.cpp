@@ -254,6 +254,7 @@ void ThreadMain() {
                 int gas = GameInputControl(ph.kind, GI_R1), brake = GameInputControl(ph.kind, GI_Square);
                 in.throttle = val(gas);
                 in.brake = val(brake);
+                in.clutch = val(GameInputControl(ph.kind, GI_L1));
                 in.gasTrigger = side(gas);
                 in.brakeTrigger = side(brake);
             }

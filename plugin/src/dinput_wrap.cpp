@@ -13,6 +13,33 @@
 #include "pads.h"
 #include "patches.h"
 
+// Real keyboard and mouse devices: the game asks for exclusive access (DISCL_EXCLUSIVE). For a mouse that makes
+// Windows stop sending ordinary mouse input while the game is in front: in a window no pointer, no click on the
+// title bar, no click on any other program (user 2026-12-19). The game never reads the mouse and Better MTX hides
+// the pointer itself where it should be hidden, so the mouse is always shared (DISCL_NONEXCLUSIVE); so is the keyboard
+// (exclusive keyboard input also stops ordinary key messages; the game reads it through DirectInput either way). Patched in the devices' shared vtable
+// (IDirectInputDevice8A::SetCooperativeLevel, slot 13); the device type comes from GetCapabilities (slot 3).
+using SetCoop_t = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, HWND, DWORD);
+static SetCoop_t g_realSetCoop = nullptr;
+static HRESULT STDMETHODCALLTYPE SetCoopHook(IDirectInputDevice8A* dev, HWND w, DWORD flags) {
+    DIDEVCAPS caps{sizeof caps};
+    const DWORD type = SUCCEEDED(dev->GetCapabilities(&caps)) ? GET_DIDEVICE_TYPE(caps.dwDevType) : 0;
+    const bool mouse = type == DI8DEVTYPE_MOUSE, keyboard = type == DI8DEVTYPE_KEYBOARD;
+    DWORD want = flags;
+    if ((mouse || keyboard) && (flags & DISCL_EXCLUSIVE)) want = (flags & ~(DWORD)DISCL_EXCLUSIVE) | DISCL_NONEXCLUSIVE;
+    Log("DirectInput %s: cooperative level 0x%lX%s", mouse ? "mouse" : keyboard ? "keyboard" : "device", flags,
+        want != flags ? ", made shared" : "");
+    return g_realSetCoop(dev, w, want);
+}
+static void HookRealDevice(IDirectInputDevice8A* dev) {
+    if (!dev || g_realSetCoop) return;
+    void** vt = *(void***)dev;
+    DWORD old;
+    if (!VirtualProtect(&vt[13], sizeof(void*), PAGE_READWRITE, &old)) return;
+    g_realSetCoop = (SetCoop_t)vt[13];
+    vt[13] = (void*)&SetCoopHook;
+    VirtualProtect(&vt[13], sizeof(void*), old, &old);
+}
 static DirectInput8Create_t g_real = nullptr;
 void DInputSetReal(DirectInput8Create_t real) { g_real = real; }
 
@@ -373,7 +400,9 @@ public:
             Log("CreateDevice: virtual pad %d", p + 1);
             return DI_OK;
         }
-        return real_->CreateDevice(g, out, outer);
+        HRESULT hr = real_->CreateDevice(g, out, outer);
+        if (SUCCEEDED(hr) && out) HookRealDevice(*out);
+        return hr;
     }
 
     HRESULT STDMETHODCALLTYPE EnumDevices(DWORD devType, LPDIENUMDEVICESCALLBACKA cb, LPVOID ref, DWORD flags) override {

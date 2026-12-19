@@ -1,6 +1,6 @@
 // Better MTX setup (until 1.2.0 "MTX Enhanced"): installs the plugin files and patches the player's own
 // MTX Mototrax copy. Replaces an MTX Enhanced install (MTXEnhanced.asi; its settings are taken over).
-//   BetterMTX-Setup.exe [install|uninstall] [game folder] [/quiet]
+//   BetterMTX-Setup.exe [install|uninstall] [game folder] [/quiet] [/noreg /noshortcuts (testing)]
 // Patches (each verified by SHA-256, original kept as *.mtxe-backup):
 //   MTX.exe  -> Large Address Aware flag (+ PE checksum)                 (any build; flag is generic)
 //   qb.pre   -> brighter menu palette (MotoxGenericVmenu.qb colours x1.33, only if that script is the 2004 one)
@@ -31,7 +31,7 @@ void Log(const char*, ...) {}
 
 namespace {
 
-const char* kVersion = "1.2.0";
+const char* kVersion = "1.3.0";
 const char* kExeOrig = "01fe3db57a64097185fb8991954ef8021971a8d74bd2e259e35869dd126abd21";
 const char* kExeLaa = "36dafab235753363b4746626e42cbda0402ddca3977cb2ccd97482af8c29bf20";
 const char* kQbOrig = "a8700d598a024f792a72c5b004684cd2189eea20f25304b17e83478f556ea3be";
@@ -39,8 +39,11 @@ const char* kQbBright = "8c764866158f01276da1d28f9828df5565d69a54e9ec64ef42944a4
 const char* kQbFull = "b8a1474b9b131625a53a5c6ca2963b0f527c80322af090b4c4eb1580002d0d44";     // + brightness sliders (1.1)
 // The retail 2004 data (compressed archive; the v0.1 community data above is a rebuilt copy).
 const char* kQbRetail = "a4b258867eb4ff6950d3b3a4156388c519828996e0ba7a795370cfca6e15c189";
-const char* kQbRetailFull = "89bbe9c8836a59e7c5127f9904662a62f61fc65b2a549d1f97a161ba2855941b";   // retail + all
-const char* kQbFull2 = "d0e7850d462f1fd6b52b4597ac37267f7e590ba79eb92bee30a3182340e4e2c9";    // + Better MTX settings page (1.2)
+const char* kQbRetailFull = "b2221f149313a26c5a0d21d4c262774baaee77be67823604a7a43c9c91a2ffec";   // retail + all (1.3)
+const char* kQbFull2 = "974ccf6c90e026c1a772b6a50a8dae08731ae3b799fab2f3ef9ced8154889cc9";    // + Better MTX settings page (1.3: Window Size)
+// The same two results from 1.2 (no Window Size): still ours when uninstalling; an install updates them.
+const char* kQbFull2V12 = "d0e7850d462f1fd6b52b4597ac37267f7e590ba79eb92bee30a3182340e4e2c9";
+const char* kQbRetailFullV12 = "89bbe9c8836a59e7c5127f9904662a62f61fc65b2a549d1f97a161ba2855941b";
 // The same two results from before the rename (menu item "MTX Enhanced"): still ours when uninstalling.
 const char* kQbFull2Old = "68708a406ec55e30413cbb1ea5413b3f0896cb9ab5b81c69978630292fba6904";
 const char* kQbRetailFullOld = "1d8bdd53e2d3062eee3c80aced97b2aaea7016ff8436d929c20522422af2a909";
@@ -540,7 +543,7 @@ void Restore(const std::string& path, const char* label, bool isExe) {
     if (!ours && ReadFileAll(path, cur)) {
         if (isExe) ours = ReadFileAll(bak, old) && IsOurExe(cur, old);
         else { std::string hc = Sha256(cur), mk = ReadMarker(path); ours = hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
-                                                                hc == kQbRetailFullOld || (!mk.empty() && hc == mk); }
+                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || (!mk.empty() && hc == mk); }
     }
     if (!ours) {
         Say("  %s was changed after " BMTX_NAME " patched it; keeping your current file", label);
@@ -640,7 +643,7 @@ void RestoreRegistry(const std::string& game) {
 
 // Settings, their backups and the logs (BetterMTX.* or, from before the rename, MTXEnhanced.*).
 const char* const kUserFileTails[] = {".ini", ".ini.v1-backup", ".ini.v2-backup", ".ini.v3-backup", ".ini.v4-backup",
-                                      ".ini.v5-backup", ".ini.v6-backup", ".ini.v7-backup", ".ini.tmp", ".log",
+                                      ".ini.v5-backup", ".ini.v6-backup", ".ini.v7-backup", ".ini.v8-backup", ".ini.tmp", ".log",
                                       ".prev.log", "-hang.dmp"};
 
 void RemoveUserData(const std::string& game) {
@@ -671,6 +674,81 @@ void UninstallFiles(const std::string& game) {
     }
 }
 
+// ---- shortcuts -----------------------------------------------------------------------------------
+// "Better MTX Mototrax" on the desktop and in the Start menu, pointing at the game's MTX.exe. The player's own
+// (non-elevated) account: created after the install, removed by the uninstall when they still point at this game.
+bool g_noShortcuts = false;   // /noshortcuts: leave the desktop and Start menu alone (testing)
+const wchar_t kShortcutName[] = L"Better MTX Mototrax.lnk";
+
+std::wstring Wide(const std::string& s) {
+    int n = MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1) MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, w.data(), n);
+    return w;
+}
+
+std::wstring ShortcutPath(REFKNOWNFOLDERID folder) {
+    PWSTR dir = nullptr;
+    std::wstring p;
+    if (SUCCEEDED(SHGetKnownFolderPath(folder, 0, nullptr, &dir)) && dir) p = std::wstring(dir) + L"\\" + kShortcutName;
+    CoTaskMemFree(dir);
+    return p;
+}
+
+// The target of an existing shortcut ("" when it can't be read).
+std::wstring ShortcutTarget(const std::wstring& lnk) {
+    std::wstring target;
+    IShellLinkW* sl = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&sl))) return target;
+    IPersistFile* pf = nullptr;
+    if (SUCCEEDED(sl->QueryInterface(IID_IPersistFile, (void**)&pf))) {
+        wchar_t buf[MAX_PATH] = {};
+        if (SUCCEEDED(pf->Load(lnk.c_str(), STGM_READ)) && SUCCEEDED(sl->GetPath(buf, MAX_PATH, nullptr, SLGP_RAWPATH))) target = buf;
+        pf->Release();
+    }
+    sl->Release();
+    return target;
+}
+
+void CreateShortcuts(const std::string& game) {
+    if (g_noShortcuts) return;
+    HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const std::wstring exe = Wide(game + "\\MTX.exe"), dir = Wide(game);
+    int made = 0;
+    for (REFKNOWNFOLDERID folder : {FOLDERID_Desktop, FOLDERID_Programs}) {
+        std::wstring lnk = ShortcutPath(folder);
+        IShellLinkW* sl = nullptr;
+        if (lnk.empty() || FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&sl))) continue;
+        sl->SetPath(exe.c_str());
+        sl->SetWorkingDirectory(dir.c_str());
+        sl->SetIconLocation(exe.c_str(), 0);
+        sl->SetDescription(L"MTX Mototrax with Better MTX");
+        IPersistFile* pf = nullptr;
+        if (SUCCEEDED(sl->QueryInterface(IID_IPersistFile, (void**)&pf))) {
+            if (SUCCEEDED(pf->Save(lnk.c_str(), TRUE))) ++made;
+            pf->Release();
+        }
+        sl->Release();
+    }
+    if (made == 2) Say("  shortcuts: \"Better MTX Mototrax\" added to the desktop and the Start menu");
+    else Say("  shortcuts: could not create all of them (%d of 2); start MTX.exe from the game folder instead", made);
+    if (SUCCEEDED(co)) CoUninitialize();
+}
+
+void RemoveShortcuts(const std::string& game) {
+    if (g_noShortcuts) return;
+    HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const std::wstring exe = Wide(game + "\\MTX.exe");
+    int removed = 0;
+    for (REFKNOWNFOLDERID folder : {FOLDERID_Desktop, FOLDERID_Programs}) {
+        std::wstring lnk = ShortcutPath(folder);
+        if (lnk.empty() || GetFileAttributesW(lnk.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        if (_wcsicmp(ShortcutTarget(lnk).c_str(), exe.c_str())) continue;   // another copy of the game: not ours to remove
+        if (DeleteFileW(lnk.c_str())) ++removed;
+    }
+    if (removed) Say("  shortcuts removed from the desktop and the Start menu");
+    if (SUCCEEDED(co)) CoUninitialize();
+}
 // ---- install -----------------------------------------------------------------------------------
 void Install(const std::string& game, const std::string& self) {
     Say("Installing " BMTX_NAME " %s into %s", kVersion, game.c_str());
@@ -708,7 +786,7 @@ void PrepareSettings(const std::string& game) {
     std::string ini = dir + "\\" BMTX_FILE ".ini";
     switch (LoadConfig(dir)) {
         case SettingsResult::Created: Say("  settings: created %s", ini.c_str()); break;
-        case SettingsResult::Converted: Say("  settings: %s updated with the new options, your choices kept (old copy: .v1-.v7-backup)", ini.c_str()); break;
+        case SettingsResult::Converted: Say("  settings: %s updated with the new options, your choices kept (the old file is kept next to it as .ini.vN-backup)", ini.c_str()); break;
         case SettingsResult::Existing: Say("  settings: %s kept", ini.c_str()); break;
         case SettingsResult::Failed:
             if (Exists(ini)) Say("  settings: could not update %s (read-only or in use?); your settings are kept, new options not listed", ini.c_str());
@@ -766,6 +844,7 @@ int main(int argc, char** argv) {
         if (!_stricmp(a.c_str(), "install") || !_stricmp(a.c_str(), "uninstall")) mode = a;
         else if (!_stricmp(a.c_str(), "/quiet")) g_quiet = true;
         else if (!_stricmp(a.c_str(), "/noreg")) g_noReg = true;
+        else if (!_stricmp(a.c_str(), "/noshortcuts")) g_noShortcuts = true;
         else if (!_stricmp(a.c_str(), "/elevated")) g_elevated = true;
         else if (!_stricmp(a.c_str(), "uninstall-files")) mode = a;   // internal: elevated half of uninstall
         else game = a;
@@ -794,6 +873,7 @@ int main(int argc, char** argv) {
             Say("Removing " BMTX_NAME " from %s", game.c_str());
             if (!g_noReg) RestoreRegistry(game);
             RemoveUserData(game);
+            RemoveShortcuts(game);
             childMode = "uninstall-files";
         }
         std::string params = childMode + " \"" + game + "\" /elevated" + (g_quiet ? " /quiet" : "") + (g_noReg ? " /noreg" : "");
@@ -812,6 +892,7 @@ int main(int argc, char** argv) {
             CloseHandle(si.hProcess);
             if (mode == "install" && code == 0) {
                 PrepareSettings(game);
+                CreateShortcuts(game);
                 if (!g_quiet) { std::printf("\nPress Enter to close."); std::getchar(); }
             }
             return (int)code;
@@ -821,12 +902,13 @@ int main(int argc, char** argv) {
         Say("Removing " BMTX_NAME " from %s", game.c_str());
         if (!g_noReg) RestoreRegistry(game);
         RemoveUserData(game);
+        RemoveShortcuts(game);
         if (!g_errors) UninstallFiles(game);
     } else if (mode == "uninstall-files") {
         UninstallFiles(game);
     } else {
         Install(game, self);
-        if (!g_errors) PrepareSettings(game);
+        if (!g_errors) { PrepareSettings(game); CreateShortcuts(game); }
     }
 
     std::printf("\n%s\n", g_errors ? "Finished with errors (see above)." :

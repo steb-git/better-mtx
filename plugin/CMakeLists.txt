@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BetterMTX VERSION 1.2.0 LANGUAGES C CXX)
+project(BetterMTX VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -21,7 +21,7 @@ add_library(BetterMTX SHARED
   src/patches.cpp
   src/audio_hook.cpp
   src/bikecolor.cpp src/terrain.cpp src/brightness.cpp src/settings_menu.cpp src/discord.cpp src/display.cpp
-  src/ds4_speaker.cpp src/watchdog.cpp src/unplug.cpp
+  src/ds4_speaker.cpp src/ds5_haptics.cpp src/watchdog.cpp src/unplug.cpp
 )
 
 # google/libsbc (Apache-2.0): SBC encoder for the DualShock 4 speaker
@@ -30,8 +30,17 @@ add_library(sbc STATIC "${LIBSBC_ROOT}/src/sbc.c" "${LIBSBC_ROOT}/src/bits.c")
 target_include_directories(sbc PUBLIC "${LIBSBC_ROOT}/include")
 set_property(TARGET sbc PROPERTY C_STANDARD 11)
 target_compile_options(sbc PRIVATE /experimental:c11atomics "/FI${CMAKE_SOURCE_DIR}/src/sbc_msvc.h")
+# xiph/opus 1.4 (BSD-3-Clause): Opus encoder for the DualSense speaker over Bluetooth (see VENDORED.txt)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)   # its CMakeLists asks for 3.1, which CMake 4 no longer accepts
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)    # same static C runtime as the plugin
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CMAKE_SOURCE_DIR}/../third_party/opus" opus EXCLUDE_FROM_ALL)
 target_include_directories(BetterMTX PRIVATE "${SDL3_ROOT}/include")
-target_link_libraries(BetterMTX PRIVATE "${SDL3_ROOT}/lib/x86/SDL3.lib" dxguid winmm setupapi hid sbc)
+target_link_libraries(BetterMTX PRIVATE "${SDL3_ROOT}/lib/x86/SDL3.lib" dxguid winmm setupapi hid sbc opus)
 target_compile_definitions(BetterMTX PRIVATE MTXE_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX DIRECTINPUT_VERSION=0x0800 _CRT_SECURE_NO_WARNINGS)
 target_compile_options(BetterMTX PRIVATE /W4 /permissive-)
 set_target_properties(BetterMTX PROPERTIES SUFFIX ".asi")
@@ -48,6 +57,10 @@ add_executable(speaker_test test/speaker_test.cpp src/ds4_speaker.cpp src/log.cp
 target_link_libraries(speaker_test PRIVATE setupapi hid winmm sbc)
 target_compile_definitions(speaker_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 
+add_executable(ds5_haptics_test test/ds5_haptics_test.cpp src/ds5_haptics.cpp src/log.cpp)
+target_link_libraries(ds5_haptics_test PRIVATE setupapi hid winmm opus)
+target_compile_definitions(ds5_haptics_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+
 add_executable(sbctest test/sbctest.cpp)
 target_link_libraries(sbctest PRIVATE sbc)
 
@@ -62,7 +75,7 @@ add_executable(setup setup/setup.cpp src/config.cpp)
 set_target_properties(setup PROPERTIES OUTPUT_NAME "BetterMTX-Setup")
 target_compile_definitions(setup PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 target_compile_options(setup PRIVATE /W4 /permissive-)
-target_link_libraries(setup PRIVATE bcrypt shell32 ole32 advapi32 user32)
+target_link_libraries(setup PRIVATE bcrypt shell32 ole32 uuid advapi32 user32)
 
 add_executable(led_test test/led_test.cpp)
 target_link_libraries(led_test PRIVATE setupapi hid)
