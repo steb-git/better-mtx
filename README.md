@@ -1,13 +1,14 @@
 <h1 align=center>Better MTX for MTX Mototrax PC</h1>
 
-<p align=center>Join the discussion! <a href="https://discord.gg/FN9ebHNBvf">MTX Modding Discord</a></p>
 
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d20e91b8-8e8c-4fd1-a694-444d7cd85144" />
 
 
 
 > Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
-> 
+>
+ 
+<p align=left>Join the discussion! <a href="https://discord.gg/FN9ebHNBvf">MTX Modding Discord</a></p>
 
 Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC release by Aspyr) up to speed on today's PCs. Plug in just about any controller and you're good to go. You'll see the right buttons on screen, feel the bike through your hands, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
 
