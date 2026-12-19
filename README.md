@@ -1,11 +1,9 @@
-<p align=center><img width="560" alt="Better MTX logo" src="docs/images/logo.png" /></p>
+
 
 <h1 align=center>Better MTX for MTX Mototrax PC</h1>
 
 
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d20e91b8-8e8c-4fd1-a694-444d7cd85144" />
-
-
+<p align=center><img width="560" alt="Better MTX logo" src="docs/images/logo.png" /></p>
 
 > Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
 >
