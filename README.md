@@ -1,3 +1,5 @@
+<p align=center><img width="560" alt="Better MTX logo" src="docs/images/logo.png" /></p>
+
 <h1 align=center>Better MTX for MTX Mototrax PC</h1>
 
 
