@@ -17,6 +17,8 @@ A copy of the game is required, as none of its files are included here. The setu
 ## How to install
 
 Installing requires MTX Mototrax for PC, already installed, and takes a couple of minutes.
+> [!IMPORTANT]
+> To avoid scaling issues, installing [MTX Mototrax Widescreen FOV Fix](https://community.pcgamingwiki.com/files/file/3380-mtx-mototrax-widescreen-fov-fix/) is required.
 
 1. **Close the game** if it is running.
 2. **Download the zip** from the [latest release](https://github.com/steb-git/better-mtx/releases/latest).
