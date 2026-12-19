@@ -31,7 +31,7 @@ void Log(const char*, ...) {}
 
 namespace {
 
-const char* kVersion = "1.3.0";
+const char* kVersion = "1.3.1";
 const char* kExeOrig = "01fe3db57a64097185fb8991954ef8021971a8d74bd2e259e35869dd126abd21";
 const char* kExeLaa = "36dafab235753363b4746626e42cbda0402ddca3977cb2ccd97482af8c29bf20";
 const char* kQbOrig = "a8700d598a024f792a72c5b004684cd2189eea20f25304b17e83478f556ea3be";

@@ -1,4 +1,4 @@
-Better MTX 1.3.0
+Better MTX 1.3.1
 ==================
 Quality-of-life patch for MTX Mototrax (PC, 2004): modern controllers with console button icons,
 vibration that follows the engine, brakes and ground, a windowed mode, brightness sliders, and more.
@@ -11,7 +11,8 @@ What it does
   Default layout: RT = gas, LT = brake / reverse, A/Cross = compress, B/Circle = trick 1,
   Y/Triangle = trick 2, X/Square = clutch, LB/RB = rotate. Sticks and d-pad work in menus and riding.
 * Console button icons in menus and guides instead of keyboard keys: PlayStation icons for Sony
-  controllers, Xbox icons for everything else. They switch as soon as you pick up the other controller.
+  controllers, Xbox icons for everything else. They switch as soon as you pick up the other controller,
+  and to keyboard key names as soon as you press a key.
 * Starts in a window (or borderless, or the original fullscreen - your choice). The window can be
   resized by its edges, minimized and maximized, and its size picked in the game (Window Size).
 * On wide screens the menus, HUD, text and videos keep their 4:3 shape in the middle instead of being
@@ -138,8 +139,7 @@ Nothing vibrates at idle unless you turn IdleBuzz on (saves battery).
 Settings
 --------
 Easiest: in the game, Options > Better MTX. Left / right changes a value; leaving the page (Done
-or Back) applies the changes and saves them to BetterMTX.ini. Window Mode, Split Players, the
-DualShock 4 Speaker switch and Keyboard button icons apply the next time you start the game.
+or Back) applies the changes and saves them to BetterMTX.ini. Nothing needs a restart.
 
 BetterMTX.ini is created by Setup (or the first time you start the game), next to MTX.exe.
 If the game is in Program Files, it goes to %LOCALAPPDATA%\BetterMTX instead (paste that into the

@@ -99,7 +99,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <ul>
 <li>On-screen prompts show controller buttons instead of keyboard keys</li>
 <li>PlayStation controllers get PlayStation icons; all other controllers get Xbox icons</li>
-<li>The icons switch immediately when a different controller is used</li>
+<li>The icons switch immediately when a different controller is used, and switch to keyboard keys as soon as a key is pressed</li>
 <li>Trick combos in the Trick Book show the matching buttons too</li>
 </ul>
 <table>

@@ -67,6 +67,7 @@ bool g_glyphPrompts = false;              // button icons (not keyboard names) i
 bool g_promptPatchOk = false, g_promptPatch2 = false;   // the glyph-path jumps can be switched (main, help renderer)
 std::atomic<int> g_p1Kind{(int)PadKind::None};          // player 1's controller, last seen
 uint8_t GasGlyph(int vbtn, bool ps);
+void SetGlyphPrompts(bool on);
 
 // ---- live prompt font switching -----------------------------------------------------------------
 // Both button fonts are loaded (fonts.pre); the text renderers draw icons from the font at [0x75FEAC], which
@@ -94,9 +95,9 @@ void __cdecl FontSetupHook(const char* name, int a, int b, void* colorTab, int b
     Log("prompt fonts ready for switching: Xbox %s, PlayStation %s", g_fontXbox ? "ok" : "missing", g_fontPs ? "ok" : "missing");
 }
 
-// Game thread. kind = player 1's current controller.
+// Game thread. kind = player 1's current controller (None when there is no pad).
 // Follows [Display] ButtonPrompts live (the settings menu changes it on the game thread): auto = by controller,
-// playstation / xbox = fixed. keyboard needs a restart.
+// playstation / xbox = fixed, also with no controller connected.
 void UpdatePromptFont(PadKind kind) {
     if (!g_glyphPrompts || !g_fontXbox || !g_fontPs) return;
     const std::string& m = g_cfg.buttonPrompts;
@@ -111,7 +112,84 @@ void UpdatePromptFont(PadKind kind) {
     if (!data) return;
     *(volatile uint32_t*)0x75FEAC = data;
     g_psPrompts = ps;
-    Log("prompt font: %s (controller switched)", ps ? "PlayStation" : "Xbox");
+    Log("prompt font: %s", ps ? "PlayStation" : "Xbox");
+}
+
+// ---- auto: keyboard names while the keyboard is in use -----------------------------------------
+// ButtonPrompts=auto follows the last input: a key press (game window in front) switches the prompts to key names,
+// a controller button / trigger / stick push (or a controller connecting) back to icons. With no controller
+// connected the prompts are key names. Mouse buttons, Alt, Win, Print Screen and media keys don't count
+// (window handling, screenshots, volume).
+bool g_kbActive = false;
+
+bool KeyboardPressed() {
+    HWND fg = GetForegroundWindow();
+    DWORD pid = 0;
+    if (!fg || (GetWindowThreadProcessId(fg, &pid), pid != GetCurrentProcessId())) return false;
+    for (int vk = 0x08; vk < 0xFF; ++vk) {
+        if (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN || vk == VK_APPS ||
+            vk == VK_SNAPSHOT || (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2) || vk == VK_PACKET)
+            continue;
+        if (GetAsyncKeyState(vk) & 0x8000) return true;
+    }
+    return false;
+}
+
+bool PadInput() {
+    for (int p = 0; p < PadsVirtualCount(); ++p) {
+        PadState s = PadsGet(p);
+        if (!s.connected) continue;
+        if (s.buttons || s.lt > 0.5f || s.rt > 0.5f || std::fabs(s.lx) > 0.5f || std::fabs(s.ly) > 0.5f ||
+            std::fabs(s.rx) > 0.5f || std::fabs(s.ry) > 0.5f)
+            return true;
+    }
+    return false;
+}
+
+// icons or key names, from the setting and (auto) the last input
+void ApplyPromptMode(const char* why) {
+    const std::string& m = g_cfg.buttonPrompts;
+    bool on = m != "keyboard" && !(m == "auto" && g_kbActive);
+    if (!g_promptPatchOk || on == g_glyphPrompts) return;
+    SetGlyphPrompts(on);
+    Log("button prompts: %s (%s)", on ? "controller icons" : "keyboard names", why);
+}
+
+void PollPromptSource() {
+    static bool prevKey = false, prevPad = false;
+    static int prevCount = -1;
+    bool key = KeyboardPressed(), pad = PadInput();
+    int count = PadsConnectedCount();
+    const char* why = nullptr;
+    if (count == 0 && !g_kbActive) { g_kbActive = true; why = "no controller"; }
+    else if (count > prevCount && prevCount >= 0 && g_kbActive) { g_kbActive = false; why = "controller connected"; }
+    else if (key && !prevKey && !g_kbActive) { g_kbActive = true; why = "keyboard used"; }
+    else if (pad && !prevPad && count > 0 && g_kbActive) { g_kbActive = false; why = "controller used"; }
+    prevKey = key;
+    prevPad = pad;
+    prevCount = count;
+    if (g_cfg.buttonPrompts == "auto") ApplyPromptMode(why ? why : "auto");
+}
+
+// Player 1's prompts, every frame on the game thread, with or without a controller: icons / key names, the icon
+// font, and the gas prompt in the meta table (filled by scripts from meta_button_map_xbox): \mk, entry 20, glyph
+// 15 = RT in the Xbox font, R1 in the PlayStation font, made to show the control gas is really on.
+void UpdatePrompts() {
+    PadState s = PadsGet(0);
+    if (s.connected && s.kind != PadKind::None) g_p1Kind = (int)s.kind;
+    if (!g_promptPatchOk) return;
+    PollPromptSource();
+    UpdatePromptFont(s.connected ? s.kind : PadKind::None);
+    volatile uint8_t* meta = (volatile uint8_t*)0x736518;
+    // entries are hex-digit characters ('0'-'9', 'a'-'v'), parsed again by 0x401E90. Recomputed every frame (the
+    // font, controller or icon setting can change); a value we didn't write is the script's own, and with keyboard
+    // names it is left as the script set it.
+    static uint8_t written = 0, scriptValue = 0;
+    if (meta[20] != written) scriptValue = meta[20];
+    uint8_t want = g_glyphPrompts ? GasGlyph(GameInputControl((PadKind)g_p1Kind.load(), GI_R1, true), g_psPrompts) : 0;
+    uint8_t v = (scriptValue == 'f' && want) ? want : scriptValue;
+    if (meta[20] != v) meta[20] = v;
+    written = v;
 }
 
 float ControlValue(const PadState& s, int vb) {
@@ -163,7 +241,7 @@ void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     if (player == 0) g_gasPressure = 0;
     self[0xE0] = 0;
     g_padUpdate(self, edx, arg);
-    if (player == 0) { BikeColorPoll(); PollFrontEnd(); DiscordPoll(); UnplugPoll(); }   // game thread, outside any script call (see bikecolor.cpp)
+    if (player == 0) { BikeColorPoll(); PollFrontEnd(); DiscordPoll(); UnplugPoll(); UpdatePrompts(); }   // game thread, outside any script call (see bikecolor.cpp)
     if (!self[0xE0]) return;  // game skipped the read (window inactive, input locked, ...)
     if (player < 0 || player >= PadsVirtualCount()) return;
     PadState s = PadsGet(player);
@@ -224,22 +302,6 @@ void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     if (b1 != 0xFF || b2 != 0xFF || self[0x30]) self[0xEC] = 1;
     if (!(b1 & 0x08) || !(b2 & 0x40)) self[0xED] = 1;
     if (player == 0 && !(b2 & 0x08)) g_gasPressure = std::max<uint8_t>(self[0x2D], 0x40);
-
-    // Prompt meta table (filled by scripts from meta_button_map_xbox): make the gas prompt (\mk, entry 20,
-    // glyph 15 = RT in the Xbox font, R1 in the PlayStation font) show the control gas is really on.
-    if (player == 0) { UpdatePromptFont(s.kind); if (s.kind != PadKind::None) g_p1Kind = (int)s.kind; }
-    if (g_promptPatchOk && player == 0) {
-        volatile uint8_t* meta = (volatile uint8_t*)0x736518;
-        // entries are hex-digit characters ('0'-'9', 'a'-'v'), parsed again by 0x401E90. Recomputed every
-        // frame (the font, controller or icon setting can change); a value we didn't write is the script's own,
-        // and with keyboard names it is left as the script set it.
-        static uint8_t written = 0, scriptValue = 0;
-        if (meta[20] != written) scriptValue = meta[20];
-        uint8_t want = g_glyphPrompts ? GasGlyph(GameInputControl(s.kind, GI_R1, true), g_psPrompts) : 0;
-        uint8_t v = (scriptValue == 'f' && want) ? want : scriptValue;
-        if (meta[20] != v) meta[20] = v;
-        written = v;
-    }
 }
 // ---- console button prompts ------------------------------------------------------------------
 // Glyph (as a hex-digit char) for a controller button. Both fonts: 0 Y/Triangle, 1 X/Square, 2 B/Circle,
@@ -419,12 +481,7 @@ bool GameInFrontEnd() { return g_frontEnd.load(std::memory_order_relaxed); }
 
 // [Display] ButtonPrompts changed in the settings menu (game thread): icons <-> keyboard names now; the icon font
 // (auto / PlayStation / Xbox) follows on the next pad update.
-void ApplyButtonPrompts() {
-    bool on = g_cfg.buttonPrompts != "keyboard";
-    if (on == g_glyphPrompts) return;
-    SetGlyphPrompts(on);
-    Log("button prompts: %s", on ? "controller icons" : "keyboard names");
-}
+void ApplyButtonPrompts() { ApplyPromptMode("setting changed"); }
 
 // Help pages for player 1's controller: PlayStation art for a PlayStation pad (or when the icon setting says so),
 // Xbox art otherwise.
