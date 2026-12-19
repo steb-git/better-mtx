@@ -39,9 +39,7 @@ At the end, setup asks whether to add the **PSP extras** (see below). Answering 
 
 
 > [!TIP]
-> - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background.
-> - **Xbox trigger vibration** kicks in once you've pressed any button, and it only works while the game window is in front, due to technical constraints.>
-> - A dedicated **Help** section in the pause menu has been re-added to get yourself familiarized with some of the platform-specific controls. (Initially was unused code from the console version, I was able to bring it back.)
+> - Using third-party controller drivers/interpreters such as **DS4Windows** or **Steam Input** can interfere with crucial features from the mod (eg: controller speaker and lightbar support for DualShock 4, HD Rumble and adaptive triggers for DualSense, Impulse triggers for XBOX X|S) and they may refuse to work at all when they're running in the background. Make sure that they're fully unbound and disconnected before playing.
 
 
 ### PSP extras (optional)
@@ -51,7 +49,7 @@ MTX Mototrax on the PSP had stuff that the PC port never had, including 5 bonus 
 With your own disc image (.iso) of the PSP version (US, ULUS-10138), setup can bring them over:
 
 - Answer **y** at the end of setup and pick the .iso. It takes about a minute.
-- Got the disc image later? Run BetterMTX-Setup.exe again, and it asks again. From a command prompt, BetterMTX-Setup.exe "/psp:D:\path\to\your.iso" works as well.
+- Got the disc image later? Run BetterMTX-Setup.exe again, and it asks again. From a command prompt, `BetterMTX-Setup.exe "/psp:D:\path\to\your.iso"` works as well.
 
 <img src="docs/images/setup-psp.png" width="600" alt="Setup after installing: every step done, then the PSP extras question, Add them now? [y/N]"><br>
 <sub>The end of setup, asking about the PSP extras</sub>
@@ -216,7 +214,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 ## For developers
 
-<P><i>Highly-technical terms ahead.</i></P>
+<P><i>Highly-technical terms ahead, you have been warned.</i></P>
 
 This section covers how the mod works and how to build it.
 
