@@ -253,7 +253,11 @@ Every patch checks the original bytes before changing anything. When they don't 
 ## Licenses and Legal
 
 Better MTX is vetted by the **MIT License**, for its full print, see `LICENSE`. 
+
 Ultimate ASI Loader: MIT (ThirteenAG). SDL3: zlib.
-libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. MTX Mototrax Widescreen Fix: MIT (AlphaYellow), with inipp, spdlog and Zydis (MIT) and safetyhook (BSL-1.0). See `release/LICENSES.txt`.
+
+libsbc: Apache-2.0 (modified). Opus: BSD-3-Clause. 
+
+MTX Mototrax Widescreen Fix: MIT (AlphaYellow), with inipp, spdlog and Zydis (MIT) and safetyhook (BSL-1.0). See `release/LICENSES.txt`.
 
 MTX Mototrax's copyright is reserved to Activision and its concerned entities, this project is a fan-made initiative that respects its terms and limitations, and is in no way affiliated to any of the aforementioned entities.
