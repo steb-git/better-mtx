@@ -142,6 +142,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
 <tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate"></td></tr>
 <tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate"></td></tr>
+<tr><td><sub>Keyboard</sub></td><td><img src="docs/images/icons-keyboard.jpg" width="540" alt="Better MTX on the keyboard (Trick Book): trick combo left, S, E; ESC back, ENT play, - and = rotate"></td></tr>
 </table>
 </td></tr>
 
