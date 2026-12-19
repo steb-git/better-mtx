@@ -1,4 +1,5 @@
 #include "audio_hook.h"
+#include "test.h"
 #include "discord.h"
 
 #include <windows.h>
@@ -18,6 +19,7 @@
 #include "config.h"
 #include "log.h"
 #include "patches.h"
+#include "perf.h"
 #include "stream_dialogue.h"
 
 namespace {
@@ -97,6 +99,14 @@ bool IsEngineShot(const BufInfo& b, DWORD now) {
 void* g_enginePick = nullptr;   // buffer followed as the player's engine (sticky), under g_lock
 
 SRWLOCK g_lock = SRWLOCK_INIT;
+// g_lock for writing. A wait (the speaker mixer holds it while it mixes) is timed: on the game thread it shows in
+// the frame statistics (perf.cpp) as "sound lock wait".
+void LockBufs() {
+    if (TryAcquireSRWLockExclusive(&g_lock)) return;
+    const int64_t t0 = PerfNow();
+    AcquireSRWLockExclusive(&g_lock);
+    PerfAddAudioWait(PerfNow() - t0);
+}
 std::unordered_map<void*, BufInfo> g_bufs;
 std::unordered_set<void**> g_hookedVtables;
 std::unordered_set<void**> g_foreignVtables;   // other implementations: never tracked
@@ -141,7 +151,7 @@ using AddRef_t = ULONG(STDMETHODCALLTYPE*)(void*);
 // drop the probe and the game's reference.
 ULONG STDMETHODCALLTYPE H_Release(void* self) {
     ULONG c = ((AddRef_t)(*(void***)self)[1])(self);
-    if (c == 2) { AcquireSRWLockExclusive(&g_lock); g_bufs.erase(self); ReleaseSRWLockExclusive(&g_lock); }
+    if (c == 2) { LockBufs(); g_bufs.erase(self); ReleaseSRWLockExclusive(&g_lock); }
     o_Release(self);
     return o_Release(self);
 }
@@ -157,7 +167,7 @@ ULONG STDMETHODCALLTYPE H_DevRelease(void* self) {
     ULONG c = ((AddRef_t)(*(void***)self)[1])(self);
     if (c == 2) {
         g_devGone = true;
-        AcquireSRWLockExclusive(&g_lock); g_bufs.clear(); ReleaseSRWLockExclusive(&g_lock);
+        LockBufs(); g_bufs.clear(); ReleaseSRWLockExclusive(&g_lock);
     }
     ReleaseSRWLockExclusive(&g_queryLock);
     o_DevRelease(self);
@@ -166,10 +176,11 @@ ULONG STDMETHODCALLTYPE H_DevRelease(void* self) {
 HRESULT STDMETHODCALLTYPE H_Play(void* self, DWORD a, DWORD b, DWORD flags) {
     DWORD st = 0;
     o_GetStatus(self, &st);
+    if (g_test.on) o_SetVol(self, DSBVOLUME_MIN);   // background test: silent (duplicates, buffers never given a volume)
     HRESULT hr = o_Play(self, a, b, flags);
     DWORD pos = 0;
     if (SUCCEEDED(hr)) o_GetPos(self, &pos, nullptr);
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     if (auto it = g_bufs.find(self); it != g_bufs.end()) {
         BufInfo& bi = it->second;
         if (!(st & DSBSTATUS_PLAYING)) {   // a fresh start (not just a flag update on a playing sound)
@@ -187,7 +198,7 @@ HRESULT STDMETHODCALLTYPE H_Play(void* self, DWORD a, DWORD b, DWORD flags) {
     return hr;
 }
 HRESULT STDMETHODCALLTYPE H_Stop(void* self) {
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     if (auto it = g_bufs.find(self); it != g_bufs.end()) { it->second.playing = false; it->second.started = false; }
     ReleaseSRWLockExclusive(&g_lock);
     return o_Stop(self);
@@ -198,7 +209,7 @@ HRESULT STDMETHODCALLTYPE H_Lock(void* self, DWORD off, DWORD bytes, LPVOID* p1,
         // DirectSound is never called with g_lock held (see AudioMixSpeaker)
         if (flags & DSBLOCK_ENTIREBUFFER) off = 0;
         else if (flags & DSBLOCK_FROMWRITECURSOR) { DWORD play = 0, write = 0; o_GetPos(self, &play, &write); off = write; }
-        AcquireSRWLockExclusive(&g_lock);
+        LockBufs();
         if (auto it = g_bufs.find(self); it != g_bufs.end()) it->second.lockOffset = off;
         ReleaseSRWLockExclusive(&g_lock);
     }
@@ -207,7 +218,7 @@ HRESULT STDMETHODCALLTYPE H_Lock(void* self, DWORD off, DWORD bytes, LPVOID* p1,
 HRESULT STDMETHODCALLTYPE H_Unlock(void* self, LPVOID p1, DWORD n1, LPVOID p2, DWORD n2) {
     DWORD st = 0;
     o_GetStatus(self, &st);
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     if (auto it = g_bufs.find(self); it != g_bufs.end()) {
         BufInfo& b = it->second;
         if (b.mirror.size() == b.size && b.size) {
@@ -223,14 +234,14 @@ HRESULT STDMETHODCALLTYPE H_Unlock(void* self, LPVOID p1, DWORD n1, LPVOID p2, D
     return o_Unlock(self, p1, n1, p2, n2);
 }
 HRESULT STDMETHODCALLTYPE H_SetVol(void* self, LONG v) {
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     if (auto it = g_bufs.find(self); it != g_bufs.end()) it->second.volume = v;
     ReleaseSRWLockExclusive(&g_lock);
-    return o_SetVol(self, v);
+    return o_SetVol(self, g_test.on ? DSBVOLUME_MIN : v);
 }
 HRESULT STDMETHODCALLTYPE H_SetFreq(void* self, DWORD f) {
     DWORD now = GetTickCount();
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     if (auto it = g_bufs.find(self); it != g_bufs.end()) {
         BufInfo& b = it->second;
         DWORD dt = std::max<DWORD>(1, now - b.lastSet);
@@ -256,7 +267,7 @@ HRESULT STDMETHODCALLTYPE H_SetFreq(void* self, DWORD f) {
 
 void HookBuffer(LPDIRECTSOUNDBUFFER buf, const WAVEFORMATEX* fmt, DWORD size, const BufInfo* copyFrom = nullptr) {
     void** vt = *(void***)buf;
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     BufInfo info;
     if (copyFrom) {
         info.baseFreq = copyFrom->baseFreq; info.channels = copyFrom->channels; info.bits = copyFrom->bits;
@@ -279,7 +290,7 @@ void HookBuffer(LPDIRECTSOUNDBUFFER buf, const WAVEFORMATEX* fmt, DWORD size, co
         o_Lock = (Lock_t)vt[kB_Lock]; o_Unlock = (Unlock_t)vt[kB_Unlock];
     } else if (vt[kB_SetFrequency] != (void*)o_SetFreq) {
         Log("audio: second buffer vtable with different code, not tracked");
-        AcquireSRWLockExclusive(&g_lock);
+        LockBufs();
         g_hookedVtables.erase(vt);
         g_foreignVtables.insert(vt);
         ReleaseSRWLockExclusive(&g_lock);
@@ -292,7 +303,7 @@ void HookBuffer(LPDIRECTSOUNDBUFFER buf, const WAVEFORMATEX* fmt, DWORD size, co
     PatchSlot(vt, kB_Stop, (void*)&H_Stop);
     PatchSlot(vt, kB_Lock, (void*)&H_Lock);
     PatchSlot(vt, kB_Unlock, (void*)&H_Unlock);
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     g_bufs[buf] = std::move(info);
     ReleaseSRWLockExclusive(&g_lock);
     Log("audio: buffer methods hooked");
@@ -416,12 +427,21 @@ void HookBinkOpen() {
 }
 
 HRESULT STDMETHODCALLTYPE H_CreateSB(void* self, LPCDSBUFFERDESC d, LPDIRECTSOUNDBUFFER* out, LPUNKNOWN u) {
+    // Background test (test.cpp): every buffer can be turned down, and is. Silent through DirectSound itself: a mute
+    // in Windows' volume mixer is remembered for MTX.exe and silenced the player's game too (2026-12-19).
+    DSBUFFERDESC testDesc;
+    if (g_test.on && d && !(d->dwFlags & DSBCAPS_PRIMARYBUFFER)) {
+        testDesc = *d;
+        testDesc.dwFlags |= DSBCAPS_CTRLVOLUME;
+        d = &testDesc;
+    }
     HRESULT hr = o_CreateSB(self, d, out, u);
+    if (g_test.on && SUCCEEDED(hr) && d && out && *out && !(d->dwFlags & DSBCAPS_PRIMARYBUFFER)) (*out)->SetVolume(DSBVOLUME_MIN);
     if (SUCCEEDED(hr) && d && out && *out && !(d->dwFlags & DSBCAPS_PRIMARYBUFFER)) {
         HookBuffer(*out, d->lpwfxFormat, d->dwBufferBytes);
         uint32_t s = g_opening;
         if (s && g_openingThread == GetCurrentThreadId()) {
-            AcquireSRWLockExclusive(&g_lock);
+            LockBufs();
             if (auto it = g_bufs.find(*out); it != g_bufs.end()) {
                 it->second.stream = s;
                 it->second.dialogue = s != 1 && NotAnnouncer(s);   // voice lines and ambience: off the speaker
@@ -512,7 +532,7 @@ EngineTelemetry GetEngineTelemetry() {
     DWORD now = GetTickCount();
     float best = 0, bestRatio = 0;
     void* pick = nullptr;
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     // The player's engine: the loudest loop that has revved. Sticky: another one takes over only when clearly
     // louder, so two similar layers don't flip-flop.
     float keep = 0;
@@ -525,10 +545,6 @@ EngineTelemetry GetEngineTelemetry() {
     if (keep > 0 && best < keep * 1.5f) {
         const BufInfo& b = g_bufs.at(g_enginePick);
         pick = g_enginePick; best = keep; bestRatio = (float)b.freq / b.baseFreq;
-    }
-    if (pick && pick != g_enginePick) {
-        const BufInfo& b = g_bufs.at(pick);
-        Log("engine: following sound %p (pitch range x%.2f..x%.2f)", pick, b.rMin, b.rMax);
     }
     g_enginePick = pick;
     ReleaseSRWLockExclusive(&g_lock);
@@ -584,7 +600,7 @@ int AudioMixSpeaker(float* out, int n, const SpeakerRouting& r) {
         for (void* p : held) ((Release_t)(*(void***)p)[2])(p);
     }
     ReleaseSRWLockShared(&g_queryLock);
-    AcquireSRWLockExclusive(&g_lock);
+    LockBufs();
     bool riding = false;
     float engNow = 0;    // loudest engine layer right now (idle loop, on-gas layer, ...)
     float otherLoop = 0;   // diagnostics: the loudest playing loop that isn't counted as engine
@@ -611,50 +627,7 @@ int AudioMixSpeaker(float* out, int n, const SpeakerRouting& r) {
     // there stays until 8 %, so a layer hovering at the threshold isn't cut in and out (heard as stutter).
     constexpr float kRouteLevel = 0.2f, kKeepLevel = 0.08f;
 
-    // Diagnostics while riding (every second, not in menus / paddock): every playing sound, loudest first, what
-    // it looks like and whether the speaker plays it as engine; and calls on sounds the plugin never registered.
-    // Finds the bike's engine when the speaker plays the wrong sound.
-    static DWORD lastLoops = 0;
-    static long lastUP = 0, lastUF = 0;
-    static std::unordered_map<void*, int> lastPlays;
-    if (riding && !GameInFrontEnd() && !GameInPaddock() && now - lastLoops >= 1000) {
-        lastLoops = now;
-        std::vector<std::pair<float, void*>> loops;
-        for (auto& [p, b] : g_bufs)
-            if (b.playing) loops.push_back({Loudness(b), p});
-        std::sort(loops.begin(), loops.end(), [](auto& a, auto& b) { return a.first > b.first; });
-        std::string line;
-        char buf[256];
-        for (size_t k = 0; k < loops.size() && k < 8; ++k) {
-            const BufInfo& b = g_bufs.at(loops[k].second);
-            const bool eng = IsEngine(b, now) || IsEngineShot(b, now);
-            // the audio itself: RMS of the buffer's current contents (a stream the game mixes itself, like a
-            // synthesised engine, gets louder with the throttle while its DirectSound volume and pitch stay put)
-            double sq = 0;
-            size_t cnt = 0;
-            if (b.align && b.mirror.size() == b.size)
-                for (size_t i = 0; i + b.align <= b.mirror.size(); i += b.align * 8, ++cnt) {
-                    const uint8_t* f = &b.mirror[i];
-                    float v = b.bits == 16 ? ((const int16_t*)f)[0] / 32768.0f : (f[0] - 128) / 128.0f;
-                    sq += v * v;
-                }
-            int& lp = lastPlays[loops[k].second];
-            const int starts = b.plays - lp;
-            lp = b.plays;
-            const float secs = b.baseFreq && b.align ? (float)(b.size / b.align) / b.baseFreq : 0.0f;
-            snprintf(buf, sizeof buf, " | %p %s %.2fs vol %.2f rms %.3f pitch x%.2f (%.2f..%.2f) %.0f/s %lums %s ch%d "
-                     "starts %d%s%s%s", loops[k].second, b.looping ? "loop" : "once", secs, loops[k].first,
-                     cnt ? std::sqrt(sq / cnt) : 0.0, b.baseFreq ? (float)b.freq / b.baseFreq : 0.0f,
-                     b.rMin < 9 ? b.rMin : 0.0f, b.rMax, b.setRate, b.lastSet ? now - b.lastSet : 0ul,
-                     b.writesWhilePlaying > 1 ? "stream" : "loaded", b.channels, starts, b.stream ? " bink" : "",
-                     eng ? " ENGINE" : "", eng && loops[k].first >= engLoud * 0.2f ? " ->speaker" : "");
-            line += buf;
-        }
-        Log("speaker sounds (peak %.2f, %zu playing; unregistered sounds: %ld starts, %ld pitch changes):%s", engPeak,
-            loops.size(), g_untrackedPlays - lastUP, g_untrackedSetFreq - lastUF, line.c_str());
-        lastUP = g_untrackedPlays;
-        lastUF = g_untrackedSetFreq;
-    }    // Three groups, mixed separately: UI (highest priority), engine (second: ducked while UI plays), speech.
+    // Three groups, mixed separately: UI (highest priority), engine (second: ducked while UI plays), speech.
     // Speech: the announcer (Bink streams from pcm.wad, venue intros and race calls) plays at [DualShock4]
     // Announcer; rider / goal voice lines (streams listed in stream_dialogue.h, and loaded one-shots longer
     // than 1.5 s) never go to the speaker.
@@ -713,7 +686,8 @@ int AudioMixSpeaker(float* out, int n, const SpeakerRouting& r) {
             delta -= delta % b.align;
             DWORD frames = delta / b.align;
             if (frames) {
-                std::vector<float> src(frames + 1);
+                static std::vector<float> src;   // reused: no allocation while the game waits for g_lock
+                src.resize(frames + 1);
                 src[0] = b.prev;
                 DWORD pos = b.cursor;
                 for (DWORD i = 0; i < frames; ++i) {

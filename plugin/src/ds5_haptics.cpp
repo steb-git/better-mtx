@@ -31,6 +31,7 @@
 
 #include "audio_hook.h"
 #include "config.h"
+#include "precise_wait.h"
 #include "log.h"
 
 namespace {
@@ -340,8 +341,7 @@ DWORD WINAPI HapticsThread(void*) {
             QueryPerformanceCounter(&t);
             double el = (double)(t.QuadPart - t0.QuadPart) / freq.QuadPart, due = tick * period;
             if (el >= due) { if (el - due > 0.1) { t0 = t; tick = 0; } break; }
-            double wait = due - el;
-            if (wait > 0.002) Sleep((DWORD)((wait - 0.001) * 1000)); else Sleep(0);
+            PreciseWaitUntil(t0.QuadPart + (int64_t)(due * freq.QuadPart));
         }
     }
     if (sent) Log("ds5 (last %u ms): %d reports sent, %d with a haptics waveform, %d with sound", GetTickCount() - lastStats, sent, busy, withSound);

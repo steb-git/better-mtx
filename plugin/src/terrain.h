@@ -17,6 +17,8 @@ struct TerrainSample {
 };
 
 void InstallTerrainHook();
+// Local player (0 = player 1, 1 = player 2) whose bike physics object this is, -1 = not a local player's bike.
+int BikeLocalPlayer(uintptr_t bp);
 // Returns the latest state and resets the accumulators (bump, slide, landing, ticks).
 TerrainSample TakeTerrainSample();
 // True once the physics hook is installed (then TerrainSample::valid means player 1 is riding).

@@ -16,6 +16,7 @@
 #include "ds4_speaker.h"
 #include "ds5_haptics.h"
 #include "watchdog.h"
+#include "test.h"
 
 #ifndef MTXE_VERSION
 #define MTXE_VERSION "dev"
@@ -119,6 +120,7 @@ static void WINAPI ExitProcessHook(UINT code) {
     SpeakerStop();
     Ds5HapticsStop();
     Log("plugin threads stopped, ending the process");
+    LogFlush();
     TerminateProcess(GetCurrentProcess(), code);
     g_realExitProcess(code);   // only if TerminateProcess failed
 }
@@ -151,7 +153,7 @@ static bool AnotherGameRunning() {
         f->w = w;
         return FALSE;
     }, (LPARAM)&f);
-    if (f.w) {
+    if (f.w && !g_test.on) {   // a background test leaves the player's game alone
         if (IsIconic(f.w)) ShowWindowAsync(f.w, SW_RESTORE);
         SetForegroundWindow(f.w);
     }
@@ -159,22 +161,26 @@ static bool AnotherGameRunning() {
 }
 
 static void Init(HMODULE self) {
+    TestRead();
     if ((uintptr_t)GetModuleHandleA(nullptr) == 0x400000 && AnotherGameRunning()) TerminateProcess(GetCurrentProcess(), 0);
     char path[MAX_PATH];
     GetModuleFileNameA(self, path, MAX_PATH);
     std::string dir = path;
     dir.resize(dir.find_last_of("\\/"));
     std::string data = SettingsDir(dir);
-    LogInit(data + "\\" BMTX_FILE ".log");
+    LogInit(data + "\\" BMTX_FILE + (g_test.on ? "-test.log" : ".log"));
     Log(BMTX_NAME " %s loaded from %s", MTXE_VERSION, path);
     if (data != dir) Log("settings and log folder: %s", data.c_str());
     LoadConfig(data);
     WritePadSettings();
     ApplyGamePatches();
-    SpeakerStart();
-    Ds5HapticsStart();
-    DiscordStart();
+    if (!g_test.on) {
+        SpeakerStart();
+        Ds5HapticsStart();
+        DiscordStart();
+    }
     WatchdogStart();
+    TestStart();
 
     void* orig = nullptr;
     // Preferred: the game's import thunk (0x5F8E00: jmp [0x61601C]); independent of the import's DLL name and of
@@ -188,6 +194,13 @@ static void Init(HMODULE self) {
     } else {
         Log("ERROR: DirectInput8Create import not found");
     }
+    void* cwOrig = nullptr;
+    if (isGame && g_test.on) {
+        if (HookImport(GetModuleHandleA(nullptr), "USER32.dll", "CreateWindowExA", (void*)&TestCreateWindowExA, &cwOrig))
+            g_realCreateWindowExA = (decltype(&CreateWindowExA))cwOrig;
+        else
+            Log("test: CreateWindowExA import not found (the window may show briefly)");
+    }
     void* exitOrig = nullptr;
     if (isGame && HookImport(GetModuleHandleA(nullptr), "KERNEL32.dll", "ExitProcess", (void*)&ExitProcessHook, &exitOrig))
         g_realExitProcess = (ExitProcess_t)exitOrig;
@@ -200,6 +213,8 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
         DisableThreadLibraryCalls(mod);
         Init(mod);
     }
-    // No teardown on DLL_PROCESS_DETACH: joining the SDL thread under the loader lock would deadlock.
+    // No teardown on DLL_PROCESS_DETACH: joining the SDL thread under the loader lock would deadlock. Only the log's
+    // last lines are written, if no (killed) thread holds its locks.
+    if (reason == DLL_PROCESS_DETACH) LogFlush(true);
     return TRUE;
 }

@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "discord.h"
 #include "ds4_speaker.h"
 #include "ds5_haptics.h"
 #include "log.h"
@@ -294,17 +295,21 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
     }
 
     if (kind == PadKind::DualSense && g_cfg.adaptiveTriggers) {
+        // Only in play (user 2026-12-19): paused, a menu over the game (results, options), the paddock, the main
+        // menu and loading leave both triggers free. (Before, the throttle kept a light spring and the brake its
+        // lever everywhere but the main menu.)
+        const bool inPlay = riding && !GameMenuOpen() && !GameInPaddock();
         Uint8 eff[2][11];
         TriggerOff(eff[0]);
         TriggerOff(eff[1]);
-        if (in.gasTrigger >= 0) {
+        if (inPlay && in.gasTrigger >= 0) {
             Uint8* r = eff[in.gasTrigger];
             if (g > 0.2f) {
                 // Impact / crash: the throttle trigger shakes with the hit.
                 int amp = 2 + (int)(g * 6);
                 int zones[10]; std::fill(zones, zones + 10, amp);
                 ZoneEffect(r, 0x26, zones, (Uint8)(25 + g * 20));
-            } else if (riding) {
+            } else {
                 // Riding (user, 2026-12-19): a resistance step in the first third of the pull, then past it the
                 // throttle buzzes like a real bike's, stronger and faster with the revs and the pull (quantised
                 // to limit traffic). The trigger can't resist and buzz at once, so it switches at the step
@@ -320,13 +325,9 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
                     const int step[10] = {0, 2, 4, 6, 6, 3, 3, 3, 4, 4};
                     ZoneEffect(r, 0x21, step);
                 }
-            } else {
-                // Throttle: light spring that firms up towards full gas.
-                const int throttle[10] = {1, 1, 2, 2, 2, 3, 3, 3, 4, 4};
-                ZoneEffect(r, 0x21, throttle);
             }
         }
-        if (in.brakeTrigger >= 0 && in.brakeTrigger != in.gasTrigger) {
+        if (inPlay && in.brakeTrigger >= 0 && in.brakeTrigger != in.gasTrigger) {
             // Brake: soft travel, then a firm lever near the end of the pull.
             const int brake[10] = {0, 0, 1, 1, 2, 3, 5, 6, 7, 8};
             ZoneEffect(eff[in.brakeTrigger], 0x21, brake);

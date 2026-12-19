@@ -64,7 +64,10 @@ struct Config {
     std::string windowSize = "fit";         // windowed: fit | 720p | 900p | 1080p | 1440p | 2160p | WxH (client size)
     int gameBrightness = 100;               // 50..150 %
     int uiBrightness = 100;
+    int tracePad = 0;                       // [Debug] TracePad (hidden): log the game code reading gas / brake (test.cpp)
+    bool preciseFrameLimiter = true;        // [Display] PreciseFrameLimiter (hidden): exact 60 fps wait instead of Sleep
     bool uiKeep43 = true;                   // [Display] UI4x3: 2D UI keeps 4:3 proportions on wide screens
+    bool skipIntro = false;                 // [Display] SkipIntro: no logo / intro movies at startup (intro.cpp)
 
     // Discord Rich Presence
     bool discordEnable = true;

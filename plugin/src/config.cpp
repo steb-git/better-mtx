@@ -220,6 +220,16 @@ static void LoadV2() {
     g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 100);
     g_cfg.buttonPrompts = Lower(ReadStr("Display", "ButtonPrompts", "auto"));
     g_cfg.uiKeep43 = ReadB("Display", "UI4x3", true);
+    g_cfg.skipIntro = ReadB("Display", "SkipIntro", false);
+    g_cfg.tracePad = ReadI("Debug", "TracePad", 0);                             // not written to the ini
+    if (!g_cfg.tracePad) {   // or a BetterMTX-trace.txt next to the game (seconds inside, default 20): no settings save drops it
+        if (FILE* t = nullptr; fopen_s(&t, (g_cfg.gameDir + "\\" BMTX_FILE "-trace.txt").c_str(), "r") == 0 && t) {
+            int s = 0;
+            g_cfg.tracePad = fscanf_s(t, "%d", &s) == 1 && s > 0 ? s : 20;
+            fclose(t);
+        }
+    }
+    g_cfg.preciseFrameLimiter = ReadB("Display", "PreciseFrameLimiter", true);   // not written to the ini
 
     g_cfg.layout = Lower(ReadStr("Controls", "Layout", "triggers"));
     g_cfg.splitPlayers = ReadB("Controls", "SplitPlayers", false);
@@ -298,7 +308,9 @@ static bool WriteIni(const Config& c = g_cfg) {
         "ButtonPrompts=" + c.buttonPrompts + "\n"
         "; 1 = menus, HUD and text keep their 4:3 shape in the middle of a wide screen (the 3D world and\n"
         ";     full-screen backgrounds still fill it); 0 = stretched to the whole width like the original\n"
-        "UI4x3=" + B(c.uiKeep43) + "\n\n"
+        "UI4x3=" + B(c.uiKeep43) + "\n"
+        "; 1 = skip the logo and intro movies when the game starts (straight to the main menu)\n"
+        "SkipIntro=" + B(c.skipIntro) + "\n\n"
         "; ---------------- All controllers ----------------\n"
         "[Controls]\n"
         "; triggers = RT gas, LT brake/reverse, A/Cross compress, B/Circle trick 1, Y/Triangle trick 2,\n"
@@ -313,7 +325,8 @@ static bool WriteIni(const Config& c = g_cfg) {
         "DisconnectPopup=" + B(c.disconnectPopup) + "\n"
         "StickDeadzone=" + F(c.stickDeadzone) + "\n"
         "TriggerThreshold=" + F(c.triggerThreshold) + "\n"
-        "; Pass how far you pull the triggers to the game (smooth throttle and brake)\n"
+        "; Part throttle and braking: how far you pull the gas / brake trigger sets how much (light = gentle, full\n"
+        ";     near the end of the travel; also lowers top speed). 0 = any pull past TriggerThreshold is full, like a button\n"
         "AnalogTriggers=" + B(c.analogTriggers) + "\n\n"
         "[Vibration]\n"
         "; Grip motors: crashes, landings and other game rumble\n"
@@ -360,7 +373,7 @@ static bool WriteIni(const Config& c = g_cfg) {
         "EngineSound=" + F(c.speakerEngine) + "\n\n"
         "; ---------------- DualSense ----------------\n"
         "[DualSense]\n"
-        "; Trigger resistance and vibration on the gas and brake triggers\n"
+        "; Trigger resistance and vibration on the gas and brake triggers while riding (free when paused or in menus)\n"
         "AdaptiveTriggers=" + B(c.adaptiveTriggers) + "\n"
         "Lightbar=" + B(c.ds5Lightbar) + "\n"
         "LightbarColor=" + Hex(c.ds5LightbarColor) + "\n"
@@ -434,6 +447,9 @@ SettingsResult LoadConfig(const std::string& gameDir) {
     // A current file from before the rename ([MTXEnhanced] section): same values, rewritten under the new name.
     if (result == SettingsResult::Existing && ReadI(BMTX_FILE, "Version", 0) == 0 && WriteIni())
         Log("config: settings file renamed to " BMTX_FILE ".ini, values kept");
+    // 1.3.2 added [Display] SkipIntro to version 9 files: list it (values kept, nothing else changes).
+    else if (result == SettingsResult::Existing && ReadStr("Display", "SkipIntro", "?") == "?" && WriteIni())
+        Log("config: added the new options to " BMTX_FILE ".ini, values kept");
     ApplyLayout();
     for (int a = 0; a < ActionCount; ++a) g_cfg.codes[a] = CodeForControl(kDefaults[a]);
     return result;

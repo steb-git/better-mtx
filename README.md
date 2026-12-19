@@ -62,6 +62,8 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>The window can be resized, minimized and maximized, with size presets from 720p to 2160p</li>
 <li>On wide screens, the menus, HUD, text and videos keep their original 4:3 proportions instead of stretching</li>
 <li>Separate brightness sliders for the 3D world and for the menus and HUD</li>
+<li>Smooth, tear-free frame pacing at a steady 60 fps in every window mode</li>
+<li>An option to skip the logo and intro movies and go straight to the menus</li>
 </ul>
 <table>
 <tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Before: stretched to fit</sub></td>
@@ -86,6 +88,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <ul>
 <li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers work without extra tools</li>
 <li>RT accelerates and LT brakes by default, with the original Xbox and PS2 layouts available as alternatives</li>
+<li>The triggers are fully analog: a light pull gives gentle throttle or light braking, and the full effect comes as you squeeze them all the way</li>
 <li>Menus can be navigated with the d-pad or the sticks</li>
 <li>A controller disconnecting mid-race pauses the game until it reconnects, or the keyboard can take over</li>
 <li>The pause menu's Help page shows the controls for the connected controller</li>
@@ -118,7 +121,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Xbox One and Series controllers carry the engine through RT, the brakes through LT, and bumps and landings through both triggers</li>
 <li>Controllers without trigger motors get the same feedback through the main rumble motors</li>
 <li>The DualShock 4 adds a light engine buzz</li>
-<li>The DualSense's adaptive triggers add resistance and vibration while riding, and over Bluetooth its HD haptics play the engine, the ground and every landing</li>
+<li>The DualSense's adaptive triggers add resistance and vibration while riding (and go slack when paused or in menus), and over Bluetooth its HD haptics play the engine, the ground and every landing</li>
 </ul>
 <img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
 </td></tr>
@@ -191,6 +194,11 @@ plugin/            CMake project (Visual Studio 18 2026, Win32)
     dinput_wrap.*    DirectInput8 wrapper presenting virtual pads to the game
     patches.*        game patches: pad packet, button prompts, CFunction registration
     terrain.*        bike physics probe hook (0x4C3676)
+    throttle.*       analog gas and brake: scales the bike's drive and brake torque (0x4C363E)
+    perf.*           precise frame limiter and frame pacing stats
+    keys.*           keyboard state from the game window's messages (no per-frame polling)
+    intro.*          Skip Intro: the startup movies (0x4F137B)
+    test.*           background test mode (hidden window, no sound; plugin/test/bgtest.ps1)
     brightness.*     brightness sliders, UI vertex colour, world pass, 4:3 UI on wide screens
     display.*        window mode: D3D9 CreateDevice/Reset wrap, ShowWindow/cursor fixes
     settings_menu.*  Options > Better MTX pages
@@ -230,6 +238,7 @@ Changes to the menus the mod adds need the setup headers regenerated with Python
 - **`xbox_test.exe live`** vibrates the triggers as they are pulled, while the sticks drive the grip motors. Its window needs to stay in front.
 - **`speaker_test.exe`, `led_test.exe` and `padlist.exe`** test the DualShock 4 speaker and lightbar, and list the controllers Windows can see. **`ds5_haptics_test.exe`** plays a test sound through a DualSense's speaker over Bluetooth.
 - **Setup** is tested with `BetterMTX-Setup.exe install|uninstall <folder> /quiet /noreg` on a scratch copy of the game (`MTX.exe`, `data/pre/qb.pre` and `winmm.dll`), comparing file hashes before and after.
+- **`plugin/test/bgtest.ps1`** runs the game in a hidden, silent window in the background (no focus, no sound, nothing on screen) for a set time and writes `BetterMTX-test.log`, with frame pacing stats every 10 seconds.
 - **In the game,** `BetterMTX.log` lists which hooks went in (`n/n`), what each controller supports, engine revs and terrain samples, plus the average trigger output every 10 seconds.
 
 ### How the patches stay safe

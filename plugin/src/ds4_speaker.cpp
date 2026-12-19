@@ -1,6 +1,7 @@
 // DualShock 4 speaker over Bluetooth: routed game sounds -> 32 kHz SBC -> HID output report 0x15.
 //
-// Report 0x15 (334 bytes, layout from ryochan7's ds4-audio-test-windows and habr #302356):
+// Report 0x15 (334 bytes). Layout from DS4AudioStreamer (Alberto Simon, GPL-2.0, https://github.com/asimonf/DS4AudioStreamer;
+// layout only, no code taken) and "Playing sound on DualShock4 from a computer" (a1ien_n3t, https://habr.com/ru/articles/302356/):
 //   [0]=0x15 [1]=0xC4 (HID+CRC, poll 4) [2]=0xA0 (audio) [3]=valid flags [4]=0x04
 //   [6..12] rumble/LED (ignored: we don't set those flag bits, SDL owns them)
 //   [21] headphone L vol [22] headphone R vol [23] mic vol [24] speaker vol [25]=0x85
@@ -27,6 +28,7 @@ extern "C" {
 
 #include "audio_hook.h"
 #include "config.h"
+#include "precise_wait.h"
 #include "log.h"
 
 namespace {
@@ -266,8 +268,7 @@ DWORD WINAPI SpeakerThread(void*) {
             double el = (double)(t.QuadPart - t0.QuadPart) / freq.QuadPart;
             double due = tick * period;
             if (el >= due) { if (el - due > 0.1) { t0 = t; tick = 0; } break; }
-            double wait = due - el;
-            if (wait > 0.002) Sleep((DWORD)((wait - 0.001) * 1000)); else Sleep(0);
+            PreciseWaitUntil(t0.QuadPart + (int64_t)(due * freq.QuadPart));
         }
     }
     link.Close();

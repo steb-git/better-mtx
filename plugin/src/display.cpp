@@ -26,9 +26,12 @@
 #include <cstring>
 
 #include "config.h"
+#include "keys.h"
 #include "log.h"
 #include "patches.h"
+#include "perf.h"
 #include "settings_menu.h"
+#include "test.h"
 
 namespace {
 
@@ -78,8 +81,13 @@ void PatchVtbl(void* obj, int slot, void* fn, void** orig) {
 void Adjust(D3DPRESENT_PARAMETERS* pp, HWND focus) {
     if (!pp) return;
     HWND w = pp->hDeviceWindow ? pp->hDeviceWindow : focus;
-    if (w) g_hwnd = w;
+    if (w) { g_hwnd = w; KeysInstall(w); }
     g_bbW = pp->BackBufferWidth; g_bbH = pp->BackBufferHeight;
+    // Vsync in every mode. The game asks for DEFAULT (vsync, the runtime's coarse wait); ONE is the documented
+    // "wait for every refresh" value. Vsync off tore in borderless (Windows shows a window covering the whole
+    // screen directly, without the compositor: user 2026-12-19) and isn't offered.
+    if (g_cfg.preciseFrameLimiter && pp->PresentationInterval == D3DPRESENT_INTERVAL_DEFAULT)
+        pp->PresentationInterval = D3DPRESENT_INTERVAL_ONE;
     if (!pp->Windowed) g_fs = {pp->FullScreen_RefreshRateInHz, pp->BackBufferFormat, pp->SwapEffect, true};
     if (g_mode == Mode::Fullscreen) {
         if (pp->Windowed && g_fs.valid) {   // back from a window: the game's own values again
@@ -101,6 +109,7 @@ void Adjust(D3DPRESENT_PARAMETERS* pp, HWND focus) {
 // clicking another program would hide the game, and coming back would stretch it over the desktop. The player's
 // own minimize / maximize (title bar buttons) go through WM_SYSCOMMAND instead and still work.
 BOOL WINAPI GameShowWindow(HWND hwnd, int cmd) {
+    if (g_test.on) return TRUE;   // background test: the window stays where test.cpp put it
     if (g_mode != Mode::Fullscreen && (cmd == SW_MINIMIZE || cmd == SW_MAXIMIZE)) return TRUE;
     return ShowWindow(hwnd, cmd);
 }
@@ -130,7 +139,7 @@ void PaintBars(const RECT& c, const RECT& d) {
 // through WM_ACTIVATE: the picture froze until alt-tab (user 2026-12-19). 250 ms after losing the focus, a window
 // still in front is told it's active again.
 WNDPROC g_gameProc = nullptr;
-constexpr UINT_PTR kFocusTimer = 0x4D54;
+constexpr UINT_PTR kFocusTimer = 0x4D54, kTestTimer = 0x4D55;
 volatile uint8_t* const kGameActive = (volatile uint8_t*)0x6D2A92;
 
 // Shows or hides the pointer by its real state (the display count of this, the window's, thread).
@@ -146,6 +155,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     // breadcrumbs for freezes on quitting (2026-12-19: the game sometimes hung after Quit)
     if (msg == WM_CLOSE) Log("window: close requested");
     if (msg == WM_DESTROY) Log("window: destroyed");
+    if (g_test.on) {   // background test: the game runs without ever being the active window
+        if ((msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE) || (msg == WM_ACTIVATEAPP && !wp)) return 0;
+        if (msg == WM_TIMER && wp == kTestTimer) {
+            if (!*kGameActive) {
+                Log("test: game started without the focus");
+                CallWindowProcA(g_gameProc, hwnd, WM_ACTIVATE, WA_ACTIVE, 0);
+            }
+            return 0;
+        }
+    }
     const bool windowed = g_mode == Mode::Windowed, inWindow = g_mode != Mode::Fullscreen;
     if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE && inWindow) CheckFocusSoon();
     if (msg == WM_TIMER && wp == kFocusTimer) {
@@ -227,6 +246,7 @@ void Subclass(HWND hwnd) {
     if (g_mode == Mode::Fullscreen || g_gameProc || !hwnd) return;
     g_gameProc = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)&WindowProc);
     if (!g_gameProc) Log("display: could not subclass the game window (%lu)", GetLastError());
+    else if (g_test.on) SetTimer(hwnd, kTestTimer, 500, nullptr);
 }
 
 // Client size for [Display] WindowSize at the game's resolution w x h, at most maxW x maxH (the work area less the
@@ -247,6 +267,7 @@ void PlaceWindow(UINT w, UINT h) {
     if (g_mode == Mode::Fullscreen || !g_hwnd || !w || !h) return;
     if (IsZoomed(g_hwnd) || IsIconic(g_hwnd)) ShowWindow(g_hwnd, SW_RESTORE);
     Subclass(g_hwnd);
+    if (g_test.on) { TestPlaceWindow(g_hwnd, 1280, 720); return; }
     MONITORINFO mi{sizeof mi};
     GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
     LONG ex = GetWindowLongA(g_hwnd, GWL_EXSTYLE) & ~(WS_EX_TOPMOST | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE);
@@ -272,6 +293,28 @@ void PlaceWindow(UINT w, UINT h) {
 
 const char* ModeName(Mode m) { return m == Mode::Windowed ? "windowed" : m == Mode::Borderless ? "borderless" : "fullscreen"; }
 
+// Frame pacing (perf.cpp) follows the screen's refresh when the game presents with vsync on a ~60 Hz screen.
+void TellPacing(const D3DPRESENT_PARAMETERS* pp) {
+    if (!pp) return;
+    DEVMODEA dm{};
+    dm.dmSize = sizeof dm;
+    HMONITOR mon = MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFOEXA mi{};
+    mi.cbSize = sizeof mi;
+    const char* dev = mon && GetMonitorInfoA(mon, &mi) ? mi.szDevice : nullptr;
+    unsigned hz = EnumDisplaySettingsA(dev, ENUM_CURRENT_SETTINGS, &dm) ? dm.dmDisplayFrequency : 0;
+    if (!pp->Windowed && pp->FullScreen_RefreshRateInHz) hz = pp->FullScreen_RefreshRateInHz;
+    static bool vs = false, fs = false;
+    static unsigned lastHz = ~0u;
+    const bool vsync = pp->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE;
+    const bool exclusive = !pp->Windowed;
+    if (vsync == vs && hz == lastHz && exclusive == fs) return;
+    vs = vsync;
+    fs = exclusive;
+    lastHz = hz;
+    PerfSetDisplay(vsync, hz, exclusive);
+}
+
 HRESULT STDMETHODCALLTYPE ResetHook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
     Adjust(pp, nullptr);
     if (pp && !pp->Windowed && g_hwnd) {   // exclusive fullscreen wants a plain popup window
@@ -293,6 +336,7 @@ HRESULT STDMETHODCALLTYPE ResetHook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
         PlaceWindow(pp->BackBufferWidth, pp->BackBufferHeight);
         if (g_mode != Mode::Fullscreen) CheckFocusSoon();
     }
+    if (SUCCEEDED(hr)) TellPacing(pp);
     static Mode logged = g_mode;
     if (SUCCEEDED(hr) && logged != g_mode) { Log("display: now %s", ModeName(g_mode)); logged = g_mode; }
     if (FAILED(hr) && g_mode != g_resetFrom) {   // the new mode didn't work: the game retries with the old one
@@ -314,7 +358,14 @@ void PumpMessages();
 // from the video player, from some pad reads): in a window only a few messages a second got through, so Windows
 // showed the loading spinner and clicks went nowhere (user 2026-12-19). Every frame in window modes the queue is
 // emptied here too, on the game's thread, before the frame is shown.
+HRESULT PresentInner(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty);
 HRESULT STDMETHODCALLTYPE PresentHook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
+    const int64_t t0 = PerfNow();
+    HRESULT hr = PresentInner(dev, src, dst, wnd, dirty);
+    PerfPresent(t0, PerfNow());
+    return hr;
+}
+HRESULT PresentInner(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     if (g_mode != Mode::Fullscreen && g_hwnd) PumpMessages();
 
     if (g_secondReset > 0 && --g_secondReset == 0 && g_mode != Mode::Fullscreen) {   // see g_secondReset
@@ -348,7 +399,11 @@ HRESULT STDMETHODCALLTYPE CreateDeviceHook(IDirect3D9* d3d, UINT adapter, D3DDEV
         PatchVtbl(*out, 16, (void*)&ResetHook, (void**)&g_reset);
         PatchVtbl(*out, 3, (void*)&TclHook, (void**)&g_tcl);
         PatchVtbl(*out, 17, (void*)&PresentHook, (void**)&g_present);
-        if (pp) Log("display: %s %ux%u", ModeName(g_mode), pp->BackBufferWidth, pp->BackBufferHeight);
+        if (pp) {
+            Log("display: %s %ux%u, present interval 0x%X, %u back buffer(s)", ModeName(g_mode), pp->BackBufferWidth,
+                pp->BackBufferHeight, pp->PresentationInterval, pp->BackBufferCount);
+            TellPacing(pp);
+        }
     } else if (g_mode != Mode::Fullscreen) {
         Log("display: windowed device failed (0x%08lX)", (unsigned long)hr);
     }
@@ -389,6 +444,7 @@ void __cdecl GamePump() {
 void InstallDisplayMode() {
     const std::string& m = g_cfg.windowMode;
     g_mode = m == "windowed" ? Mode::Windowed : m == "borderless" ? Mode::Borderless : Mode::Fullscreen;
+    if (g_test.on) g_mode = Mode::Windowed;   // background test: always a window (off-screen, test.cpp)
     g_size = g_cfg.windowSize;
     // Import thunk 0x5BFFC6: jmp [0x6162AC]. Works with renamed/proxy d3d9 imports (modded exes, wrappers).
     DWORD old;

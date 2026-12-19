@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <cstdint>
 #include "config.h"
+#include "keys.h"
 #include "log.h"
 #include "pads.h"
 
@@ -46,10 +47,9 @@ DWORD g_lastKbm = 0;      // last key / mouse button
 bool g_prevKey = false, g_prevPad = false;
 
 bool AnyKeyDown() {
-    BYTE ks[256];
-    if (!GetKeyboardState(ks)) return false;
+    if (!KeysFront()) return false;   // keys.cpp: the game window's own key / mouse messages
     for (int vk = 1; vk < 256; ++vk)
-        if (ks[vk] & 0x80) return true;
+        if (KeyDown(vk)) return true;
     return false;
 }
 

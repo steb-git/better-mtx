@@ -148,6 +148,7 @@ PAGES = [
         brightness_item(5, 'Game Brightness', 'game'),
         brightness_item(6, 'UI Brightness', 'ui'),
         option_item(7, 'Discord Status', 'discord', 'mtxe_arr_off_on'),
+        option_item(8, 'Skip Intro', 'skip_intro', 'mtxe_arr_off_on'),
     ]),
     ('controls', 'Controls', False, [
         option_item(1, 'Layout', 'layout', 'mtxe_arr_layout'),

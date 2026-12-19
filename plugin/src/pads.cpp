@@ -17,6 +17,7 @@
 #include "haptics.h"
 #include "patches.h"
 #include "log.h"
+#include "test.h"
 
 // VirtualButtonName lives in config.cpp (shared with the setup program).
 
@@ -296,6 +297,7 @@ void ThreadMain() {
 // Win32 thread rather than std::thread: a joinable std::thread destroyed at process exit calls
 // std::terminate, and the game may exit without releasing DirectInput.
 void PadsStart() {
+    if (g_test.on) return;   // background test: the player's controllers are left alone (test.cpp)
     if (g_run.exchange(true)) return;
     g_thread = CreateThread(nullptr, 0, [](LPVOID) -> DWORD { ThreadMain(); return 0; }, nullptr, 0, nullptr);
 }
@@ -310,6 +312,7 @@ void PadsStop() {
 }
 
 PadState PadsGet(int player) {
+    if (PadState t; TestPad(player, t)) return t;
     std::lock_guard lock(g_mutex);
     return (player >= 0 && player < kMaxPlayers) ? g_players[player] : PadState{};
 }
@@ -324,7 +327,7 @@ void PadsSetGameRumble(int player, float heavy, float light) {
 int PadsVirtualCount() { return g_cfg.splitPlayers ? kMaxPlayers : 1; }
 
 PadsLost PadsLastLost() { return {g_lostSeq.load(), g_lostActive.load()}; }
-int PadsConnectedCount() { return g_connected; }
+int PadsConnectedCount() { return g_test.on ? 1 : (int)g_connected; }
 
 void PadsSetLedPreview(PadKind kind, unsigned rgb) { g_ledPreview[kind == PadKind::DualSense ? 1 : 0] = rgb; }
 

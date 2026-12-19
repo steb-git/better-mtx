@@ -1,4 +1,4 @@
-Better MTX 1.3.1
+Better MTX 1.3.2
 ==================
 Quality-of-life patch for MTX Mototrax (PC, 2004): modern controllers with console button icons,
 vibration that follows the engine, brakes and ground, a windowed mode, brightness sliders, and more.
@@ -32,6 +32,8 @@ What it does
   actuators as real vibration waveforms instead of plain rumble.
 * Discord status: shows what you're doing (career race, free ride, menus...), the track and the time
   on your Discord profile while Discord is running. Off switch: Options > Better MTX > Display.
+* Skip Intro: start straight at the menus, without the logo and intro movies (Options > Better MTX >
+  Display > Skip Intro; off by default). The intro can still be watched from the game's movie list.
 * 4 GB memory patch for MTX.exe (fewer out-of-memory crashes).
 * Brighter menus.
 * Every feature can be switched off in one settings file, sorted by controller (see Settings).
@@ -99,6 +101,14 @@ and press left / right (d-pad or stick). 100 is normal, 50 is darker, 150 is bri
 The values are saved straight away and also appear in BetterMTX.ini under [Display].
 
 
+Gas and brake triggers
+----------------------
+On every controller, how far you pull the gas and brake triggers sets how much: a light pull gives
+gentle throttle (and a lower top speed) or light braking, the full effect comes near the end of the
+travel. To go back to the original on/off triggers (any pull = full gas / full brake), turn off
+"Analog Triggers" in the Better MTX settings, or set [Controls] AnalogTriggers=0 in BetterMTX.ini.
+
+
 Vibration by controller
 -----------------------
 Xbox One / Series (impulse triggers, USB or Bluetooth)
@@ -125,7 +135,8 @@ DualShock 4 and DualSense (body motors)
 DualSense, in addition
   * Adaptive triggers: the gas trigger has a light step before full throttle and buzzes with the engine
     while you hold it; the buzz drops out when you pull the clutch or change gear and comes back as the
-    revs climb. The brake trigger firms up near the end.
+    revs climb. The brake trigger firms up near the end. Paused, in menus and between races both
+    triggers are free.
   * HD haptics over Bluetooth: instead of the body motors, the grip actuators play the engine (its beat
     follows the revs), the rear wheel's ground in the right grip and the front wheel and brake in the left,
     a handlebar shake that grows with speed, and landings and crashes. Turn off: [DualSense] HDHaptics=0.
@@ -149,7 +160,8 @@ Changes take effect the next time you start the game. Delete the file to go back
 
 The file is sorted like this:
   [Display]      WindowMode, WindowSize, GameBrightness, UIBrightness, ButtonPrompts (auto / playstation / xbox / keyboard),
-                 UI4x3 (1 = UI keeps its 4:3 shape on wide screens, 0 = stretched like the original)
+                 UI4x3 (1 = UI keeps its 4:3 shape on wide screens, 0 = stretched like the original),
+                 SkipIntro (1 = no logo / intro movies at startup)
   [Controls]     every controller: Layout (triggers / xbox / ps2), deadzones, analog triggers
   [Vibration]    every controller: Rumble (game rumble) on/off + strength, EngineBuzz on/off + strength,
                  IdleBuzz (default 0 = off), GroundRumble (ground, bumps and landings), BrakeGrind
@@ -222,5 +234,8 @@ Credits
 * Opus by Xiph.Org and others (BSD) - DualSense speaker audio
 * SAxense by egormanga - how the DualSense HD haptics report is laid out
 * dualsense-tester by Xuezhou Dai - how the DualSense speaker report is laid out and paced
+* DS4AudioStreamer by Alberto Simon - https://github.com/asimonf/DS4AudioStreamer
+  and "Playing sound on DualShock4 from a computer" by a1ien_n3t - https://habr.com/ru/articles/302356/
+  - how the DualShock 4 speaker report is laid out
 * MTX PRO mod by Shaalek - tested alongside Better MTX
 Full licence texts: LICENSES.txt.

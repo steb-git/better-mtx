@@ -26,7 +26,9 @@
 #include "log.h"
 #include "settings_menu.h"
 #include "discord.h"
+#include "keys.h"
 #include "patches.h"
+#include "perf.h"
 #include "terrain.h"
 #include "watchdog.h"
 #include "unplug.h"
@@ -131,6 +133,10 @@ struct HudBox { float lo, hi, top, bot; int anchor; };
 struct UiQuad { float lo, hi, top, bot; uintptr_t tex; int side; };   // side: -1/1 mirrored into that bar
 struct MirrorQuad { UINT first; int side; };
 std::vector<HudBox> g_hudCur, g_hudPrev;   // render thread only (the game's)
+// HUD pieces drawn against a screen edge (anchor = that edge: -1 / 1). Kept out of the elements; at frame end each
+// gets the side its inner end follows (kEdgeFree: none, the draw call's side as before).
+std::vector<HudBox> g_hudEdgeCur, g_hudEdgePrev;
+constexpr int kEdgeFree = 2;
 std::vector<UiQuad> g_uiCur;
 std::unordered_map<uint64_t, uint8_t> g_mirSeen[2];   // [0] this frame, [1] last frame
 constexpr size_t kHudMaxBoxes = 768, kUiMaxQuads = 2048;
@@ -147,7 +153,7 @@ int HudAnchor(float lo, float hi, const D3DVIEWPORT9& vp) {
 // the 4:3 squeeze): bounds, size, texture, and whether the piece was mirrored into a side bar.
 void UiDumpFrameEnd() {
     static bool f9Was = false;
-    bool f9 = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    bool f9 = KeyHeld(VK_F9);   // keys.cpp (GetAsyncKeyState here stalled frames now and then)
     if (f9 && !f9Was) {
         Log("ui dump: %zu quads, viewport %lux%lu", g_uiCur.size(), g_uiVp.Width, g_uiVp.Height);
         for (size_t i = 0; i < g_uiCur.size(); ++i) {
@@ -162,13 +168,47 @@ void UiDumpFrameEnd() {
     g_mirSeen[0].clear();
 }
 
+// Edge pieces (bars drawn from a screen edge): the inner end follows what the bar holds, the widest element whose
+// centre is inside it (the freestyle goal bar's box follows its text). Two bars from opposite edges that meet (that
+// goal bar: box from the left edge, line on to the right edge under the speedometer) share one side so they stay
+// joined (2026-12-20 screenshot: box went left with its text, line stayed, gap between them).
+void HudEdgeFrameEnd() {
+    g_hudEdgePrev.clear();
+    std::vector<HudBox>& e = g_hudEdgeCur;
+    const float w = (float)g_hudVp.Width;
+    for (HudBox& p : e) {
+        float best = -1;
+        p.anchor = kEdgeFree;
+        for (const HudBox& g : g_hudPrev) {
+            const float mx = (g.lo + g.hi) * 0.5f, my = (g.top + g.bot) * 0.5f;
+            if (mx >= p.lo - 1 && mx <= p.hi + 1 && my >= p.top - 1 && my <= p.bot + 1 && g.hi - g.lo > best) {
+                best = g.hi - g.lo;
+                p.anchor = g.anchor;
+            }
+        }
+    }
+    for (size_t i = 0; i < e.size(); ++i)
+        for (size_t j = 0; j < e.size(); ++j) {
+            HudBox &a = e[i], &b = e[j];
+            // a from the left edge, b from the right one, overlapping in height, a's inner end at or past b's
+            const bool fromLeft = a.lo <= (float)g_hudVp.X + w * 0.003f, toRight = b.hi >= (float)g_hudVp.X + w * 0.997f;
+            if (i == j || !fromLeft || !toRight || a.hi >= b.hi || b.lo <= a.lo) continue;
+            if (std::min(a.bot, b.bot) < std::max(a.top, b.top) || b.lo > a.hi + w * 0.05f) continue;
+            const int s = a.anchor != kEdgeFree ? a.anchor : b.anchor;
+            a.anchor = b.anchor = s;
+        }
+    g_hudEdgePrev.swap(e);
+    e.clear();
+}
+
 // Frame boundary (from DrawAllHook): group last frame's HUD quads into elements.
 void HudFrameEnd() {
-    UiDumpFrameEnd();
+    { PerfScope ps(kPerfF9); UiDumpFrameEnd(); }
+    PerfScope ps(kPerfFrameEnd);
     g_hudPrev.clear();
     std::vector<HudBox>& b = g_hudCur;
     const size_t n = b.size();
-    if (!n || !g_hudVp.Width) { b.clear(); return; }
+    if (!n || !g_hudVp.Width) { b.clear(); HudEdgeFrameEnd(); return; }
     std::sort(b.begin(), b.end(), [](const HudBox& a, const HudBox& c) { return a.top < c.top; });
     std::vector<int> root(n);
     for (size_t i = 0; i < n; ++i) root[i] = (int)i;
@@ -187,9 +227,40 @@ void HudFrameEnd() {
         e.lo = std::min(e.lo, b[i].lo); e.hi = std::max(e.hi, b[i].hi);
         e.top = std::min(e.top, b[i].top); e.bot = std::max(e.bot, b[i].bot);
     }
+    // Lists (race results, standings) move as one: rows stacked right under each other, about as tall, with a left
+    // or right edge in common. Row by row, each took the side its own width suggested: rows with short names went
+    // to the left corner, long ones stayed (2026-12-19 screenshot: places 3-5 of 8 at the screen's edge).
+    std::vector<int> el;
     for (size_t i = 0; i < n; ++i)
-        if (root[i] == (int)i) { g[i].anchor = HudAnchor(g[i].lo, g[i].hi, g_hudVp); g_hudPrev.push_back(g[i]); }
+        if (root[i] == (int)i) el.push_back((int)i);
+    std::sort(el.begin(), el.end(), [&](int a, int c) { return g[a].top < g[c].top; });
+    const size_t m = el.size();
+    std::vector<int> list(m);
+    for (size_t i = 0; i < m; ++i) list[i] = (int)i;
+    auto lfind = [&](int i) { while (list[i] != i) i = list[i] = list[list[i]]; return i; };
+    for (size_t a = 0; a < m; ++a)
+        for (size_t c = a + 1; c < m; ++c) {
+            const HudBox &e = g[el[a]], &f = g[el[c]];
+            const float he = e.bot - e.top, hf = f.bot - f.top, h = std::max(he, hf);
+            if (h <= 0 || std::fabs(he - hf) > 0.25f * h) continue;
+            const float vgap = f.top - e.bot;
+            if (vgap < -0.3f * h || vgap > 0.8f * h) continue;
+            if (std::fabs(e.lo - f.lo) <= 0.5f * h || std::fabs(e.hi - f.hi) <= 0.5f * h) list[lfind((int)c)] = lfind((int)a);
+        }
+    std::vector<HudBox> span(m, HudBox{1e9f, -1e9f, 0, 0, 0});
+    for (size_t i = 0; i < m; ++i) {
+        HudBox& s = span[lfind((int)i)];
+        s.lo = std::min(s.lo, g[el[i]].lo);
+        s.hi = std::max(s.hi, g[el[i]].hi);
+    }
+    for (size_t i = 0; i < m; ++i) {   // each row keeps its own box (what it covers), with its list's side
+        HudBox e = g[el[i]];
+        const HudBox& s = span[lfind((int)i)];
+        e.anchor = HudAnchor(s.lo, s.hi, g_hudVp);
+        g_hudPrev.push_back(e);
+    }
     b.clear();
+    HudEdgeFrameEnd();
 }
 
 // g_mirSeen: side-fill candidates seen last frame (texture + rounded bounds): only a piece that stays put is mirrored, so
@@ -255,6 +326,12 @@ void Keep43(uint8_t* v, UINT n, const D3DVIEWPORT9& vp, bool hud, uintptr_t tex,
             measure(q, r);
             if (r.lo <= left && r.hi >= right) continue;
             blo = std::min(blo, r.lo); bhi = std::max(bhi, r.hi);
+            // A piece on the screen edge stays there (below) and joins no element: the freestyle goal bar's line runs
+            // under the speedometer to the right edge and pulled it to the centre with the bar (2026-12-20 screenshot).
+            if (group == 4 && !text && (std::fabs(r.lo - x0) <= edge || std::fabs(r.hi - x1) <= edge)) {
+                if (g_hudEdgeCur.size() < kHudMaxBoxes) g_hudEdgeCur.push_back({r.lo, r.hi, r.top, r.bot, 0});
+                continue;
+            }
             if (g_hudCur.size() < kHudMaxBoxes) g_hudCur.push_back({r.lo, r.hi, r.top, r.bot, 0});
         }
         batch = HudAnchor(blo, bhi, vp);
@@ -287,8 +364,21 @@ void Keep43(uint8_t* v, UINT n, const D3DVIEWPORT9& vp, bool hud, uintptr_t tex,
         float mx = (r.lo + r.hi) * 0.5f, my = (r.top + r.bot) * 0.5f;
         for (const HudBox& e : g_hudPrev)
             if (mx >= e.lo - 1 && mx <= e.hi + 1 && my >= e.top - 1 && my <= e.bot + 1) { anchor = e.anchor; break; }
+        // A piece's side drawn exactly on the screen edge stays on it (bars that run to the edge, like the freestyle
+        // goal bar: red box from the left edge, line to the right one; squeezed with their text they left both
+        // corners empty, 2026-12-20 screenshot). Pieces still sliding in from off screen are left alone.
+        const bool quad = group == 4 && !text;
+        if (quad && (std::fabs(r.lo - x0) <= edge || std::fabs(r.hi - x1) <= edge))   // an edge piece: its inner end
+            for (const HudBox& e : g_hudEdgePrev)
+                if (std::fabs(e.lo - r.lo) < 1 && std::fabs(e.hi - r.hi) < 1 && std::fabs(e.top - r.top) < 1 &&
+                    std::fabs(e.bot - r.bot) < 1) {
+                    if (e.anchor != kEdgeFree) anchor = e.anchor;
+                    break;
+                }
         for (UINT i = q; i < q + group; ++i) {
             float& x = *(float*)(v + i * kStride);
+            if (quad && std::fabs(x - x0) <= edge) { x = x0; continue; }
+            if (quad && std::fabs(x - x1) <= edge) { x = x1; continue; }
             x = anchor < 0 ? x0 + (x - x0) * s : anchor > 0 ? x1 - (x1 - x) * s : squeeze(x);
         }
     }
@@ -372,6 +462,7 @@ void DrawSideFill(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT nVerts, UIN
 bool g_textDraw = false;   // render thread: the current UiDraw call is the text batch (0x5B00D8)
 HRESULT __stdcall UiDraw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIdx, UINT nVerts, UINT nPrims,
                          const void* idx, D3DFORMAT idxFmt, const void* verts, UINT stride) {
+    const int64_t own0 = PerfNow();
     int f = g_ui.load();
     bool fit = g_cfg.uiKeep43 && stride == kStride && nVerts <= (UINT)kMaxVerts && verts;
     D3DVIEWPORT9 vp{};
@@ -396,8 +487,9 @@ HRESULT __stdcall UiDraw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minI
         }
         verts = g_verts;
     }
+    PerfAddOwn(kPerfUi, PerfNow() - own0);
     HRESULT hr = dev->DrawIndexedPrimitiveUP(type, minIdx, nVerts, nPrims, idx, idxFmt, verts, stride);
-    if (fit && !mirror.empty()) DrawSideFill(dev, type, nVerts, nPrims, idx, idxFmt, (const uint8_t*)verts, mirror, vp);
+    if (fit && !mirror.empty()) { PerfScope ps(kPerfSideFill); DrawSideFill(dev, type, nVerts, nPrims, idx, idxFmt, (const uint8_t*)verts, mirror, vp); }
     return hr;
 }
 HRESULT __stdcall UiDrawText(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIdx, UINT nVerts, UINT nPrims,
@@ -467,9 +559,9 @@ void WorldPass() {
 }
 
 void __cdecl DrawAllHook() {
-    WatchdogBeat();
+    { PerfScope ps(kPerfWatchdog); WatchdogBeat(); }
     HudFrameEnd();
-    WorldPass();
+    { PerfScope ps(kPerfWorld); WorldPass(); }
     DrawAll();
 }
 

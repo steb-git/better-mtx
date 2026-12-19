@@ -94,6 +94,7 @@ Opt g_opts[] = {
     {"stretch_ui", 2, [] { return g_edit.uiKeep43 ? 0 : 1; }, [](int v) { g_edit.uiKeep43 = v == 0; }},
     {"discord", 2, [] { return g_edit.discordEnable ? 1 : 0; },
      [](int v) { g_edit.discordEnable = v != 0; }},
+    {"skip_intro", 2, [] { return g_edit.skipIntro ? 1 : 0; }, [](int v) { g_edit.skipIntro = v != 0; }},
     // Controls
     {"layout", 3, [] { return IndexOf(kLayout, 3, g_edit.layout); }, [](int v) { g_edit.layout = kLayout[v]; }},
     {"split_players", 2, [] { return g_edit.splitPlayers ? 1 : 0; }, [](int v) { g_edit.splitPlayers = v != 0; }},

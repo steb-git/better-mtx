@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "log.h"
+#include "test.h"
 
 namespace {
 
@@ -49,6 +50,7 @@ void __fastcall ProbeHook(void* bp, void* /*edx*/) {
     g_probe(bp);
     uintptr_t b = (uintptr_t)bp;
     if (!IsPlayerOneBike(b)) return;
+    TestBikeTick(b);   // debug only ([Debug] TracePad / BetterMTX-trace.txt)
 
     float speed = At<float>(b, 0x598);
     int air = At<int>(b, 0xA28);
@@ -87,6 +89,14 @@ void __fastcall ProbeHook(void* bp, void* /*edx*/) {
 }
 
 }  // namespace
+
+int BikeLocalPlayer(uintptr_t bp) {
+    if (IsPlayerOneBike(bp)) return 0;
+    if (At<uint32_t>(bp, 0) != kBikeVtbl) return -1;
+    const uintptr_t sk = At<uint32_t>(bp, 0x170);   // split-screen: the other local human rider
+    if (!sk || IsBadReadPtr((void*)sk, 0x290)) return -1;
+    return At<uint32_t>(sk, 0) == kHumanVtbl && At<uint8_t>(sk, 0x288) != 0 ? 1 : -1;
+}
 
 void InstallTerrainHook() {
     if (*(uint8_t*)kSite != 0xE8 || kSite + 5 + *(int32_t*)(kSite + 1) != kProbe) {

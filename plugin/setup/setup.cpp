@@ -31,7 +31,7 @@ void Log(const char*, ...) {}
 
 namespace {
 
-const char* kVersion = "1.3.1";
+const char* kVersion = "1.3.2";
 const char* kExeOrig = "01fe3db57a64097185fb8991954ef8021971a8d74bd2e259e35869dd126abd21";
 const char* kExeLaa = "36dafab235753363b4746626e42cbda0402ddca3977cb2ccd97482af8c29bf20";
 const char* kQbOrig = "a8700d598a024f792a72c5b004684cd2189eea20f25304b17e83478f556ea3be";
@@ -39,8 +39,11 @@ const char* kQbBright = "8c764866158f01276da1d28f9828df5565d69a54e9ec64ef42944a4
 const char* kQbFull = "b8a1474b9b131625a53a5c6ca2963b0f527c80322af090b4c4eb1580002d0d44";     // + brightness sliders (1.1)
 // The retail 2004 data (compressed archive; the v0.1 community data above is a rebuilt copy).
 const char* kQbRetail = "a4b258867eb4ff6950d3b3a4156388c519828996e0ba7a795370cfca6e15c189";
-const char* kQbRetailFull = "b2221f149313a26c5a0d21d4c262774baaee77be67823604a7a43c9c91a2ffec";   // retail + all (1.3)
-const char* kQbFull2 = "974ccf6c90e026c1a772b6a50a8dae08731ae3b799fab2f3ef9ced8154889cc9";    // + Better MTX settings page (1.3: Window Size)
+const char* kQbRetailFull = "f662254d89670311365a2ae106ae2289a2a34d480ef4e22d895836b0e0c4f6d0";   // retail + all (1.3.2: Skip Intro)
+const char* kQbFull2 = "a1d3235f8eccad4744c8114e532195d0bb75c122c13d8927cda149fbe862ec6d";    // + Better MTX settings page (1.3.2: Skip Intro)
+// 1.3.0 / 1.3.1 results (uninstall knows them as ours; install updates the page)
+const char* kQbFull2V13 = "974ccf6c90e026c1a772b6a50a8dae08731ae3b799fab2f3ef9ced8154889cc9";
+const char* kQbRetailFullV13 = "b2221f149313a26c5a0d21d4c262774baaee77be67823604a7a43c9c91a2ffec";
 // The same two results from 1.2 (no Window Size): still ours when uninstalling; an install updates them.
 const char* kQbFull2V12 = "d0e7850d462f1fd6b52b4597ac37267f7e590ba79eb92bee30a3182340e4e2c9";
 const char* kQbRetailFullV12 = "89bbe9c8836a59e7c5127f9904662a62f61fc65b2a549d1f97a161ba2855941b";
@@ -549,7 +552,7 @@ void Restore(const std::string& path, const char* label, bool isExe) {
     if (!ours && ReadFileAll(path, cur)) {
         if (isExe) ours = ReadFileAll(bak, old) && IsOurExe(cur, old);
         else { std::string hc = Sha256(cur), mk = ReadMarker(path); ours = hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
-                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || (!mk.empty() && hc == mk); }
+                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 || (!mk.empty() && hc == mk); }
     }
     if (!ours) {
         Say("  %s was changed after " BMTX_NAME " patched it; keeping your current file", label);

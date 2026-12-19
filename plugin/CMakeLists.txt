@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BetterMTX VERSION 1.3.1 LANGUAGES C CXX)
+project(BetterMTX VERSION 1.3.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -21,7 +21,7 @@ add_library(BetterMTX SHARED
   src/patches.cpp
   src/audio_hook.cpp
   src/bikecolor.cpp src/terrain.cpp src/brightness.cpp src/settings_menu.cpp src/discord.cpp src/display.cpp
-  src/ds4_speaker.cpp src/ds5_haptics.cpp src/watchdog.cpp src/unplug.cpp
+  src/ds4_speaker.cpp src/ds5_haptics.cpp src/watchdog.cpp src/unplug.cpp src/perf.cpp src/keys.cpp src/test.cpp src/throttle.cpp src/intro.cpp
 )
 
 # google/libsbc (Apache-2.0): SBC encoder for the DualShock 4 speaker

@@ -21,8 +21,13 @@
 #include "audio_hook.h"
 #include "bikecolor.h"
 #include "terrain.h"
+#include "throttle.h"
+#include "intro.h"
 #include "brightness.h"
 #include "display.h"
+#include "perf.h"
+#include "keys.h"
+#include "test.h"
 
 namespace {
 
@@ -123,14 +128,12 @@ void UpdatePromptFont(PadKind kind) {
 bool g_kbActive = false;
 
 bool KeyboardPressed() {
-    HWND fg = GetForegroundWindow();
-    DWORD pid = 0;
-    if (!fg || (GetWindowThreadProcessId(fg, &pid), pid != GetCurrentProcessId())) return false;
+    if (!KeysFront()) return false;   // keys.cpp: the game window's own key messages (no kernel call a frame)
     for (int vk = 0x08; vk < 0xFF; ++vk) {
         if (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN || vk == VK_APPS ||
             vk == VK_SNAPSHOT || (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2) || vk == VK_PACKET)
             continue;
-        if (GetAsyncKeyState(vk) & 0x8000) return true;
+        if (KeyDown(vk)) return true;
     }
     return false;
 }
@@ -239,9 +242,12 @@ void PollFrontEnd() {
 void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     int player = *(int*)(self + 0xC);
     if (player == 0) g_gasPressure = 0;
+    ThrottleSet(player, 1.0f, 1.0f);   // full torque unless a trigger below says otherwise
     self[0xE0] = 0;
     g_padUpdate(self, edx, arg);
+    PerfScope perfScope(kPerfPad);   // the rest is Better MTX's own work
     if (player == 0) { BikeColorPoll(); PollFrontEnd(); DiscordPoll(); UnplugPoll(); UpdatePrompts(); }   // game thread, outside any script call (see bikecolor.cpp)
+    if (player == 0) TestTracePad(self);
     if (!self[0xE0]) return;  // game skipped the read (window inactive, input locked, ...)
     if (player < 0 || player >= PadsVirtualCount()) return;
     PadState s = PadsGet(player);
@@ -266,6 +272,19 @@ void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     static const struct { int gi, bit, off; } kB2[] = {
         {GI_L1, 2, 0x2C}, {GI_R1, 3, 0x2D}, {GI_Triangle, 4, 0x28}, {GI_Circle, 5, 0x29},
         {GI_Cross, 6, 0x2A}, {GI_Square, 7, 0x2B}};
+    // Gas and brake are on/off in the game (2026-12-20 trace on the user's ride: nothing reads the pressure bytes).
+    // Pulsing the buttons for part throttle / braking was tried and dropped: the game reacts to each new press
+    // (gas: the rider's rev animation restarts; brake with gas held: rapid spins; user's recording 2026-12-20).
+    // Instead the buttons stay held and throttle.cpp scales the bike's drive / brake torque by the pull.
+    if (g_cfg.analogTriggers && riding) {
+        auto factor = [&](int gi) {
+            const int vb = GameInputControl(s.kind, gi, true);
+            if (vb != VBTN_LT && vb != VBTN_RT) return 1.0f;   // on a button: on/off as before
+            const float v = value(gi);
+            return v > 0 ? ThrottleCurve(v, g_cfg.triggerThreshold * 0.5f) : 1.0f;
+        };
+        ThrottleSet(player, factor(GI_R1), factor(GI_Square));
+    }
     for (auto& k : kB2) {
         float v = value(k.gi);
         if (v <= 0) continue;
@@ -453,9 +472,12 @@ void ApplyGamePatches() {
     }
     PatchPrompts();
     PatchStringPool();
+    InstallFrameLimiter();
     InstallAudioHooks();
     InstallBikeColorHook();
     InstallTerrainHook();
+    InstallThrottleHook();
+    InstallIntroHook();
     InstallBrightness();
     InstallDisplayMode();
 }

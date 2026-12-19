@@ -48,6 +48,7 @@ void WriteDump() {
                    (MINIDUMP_TYPE)(MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules), nullptr, nullptr, nullptr);
     CloseHandle(f);
     Log("watchdog: %s %s", ok ? "wrote" : "could not write", path.c_str());
+    LogFlush();
 }
 
 DWORD WINAPI Thread(LPVOID) {
