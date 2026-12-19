@@ -11,6 +11,9 @@ Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC re
 
 A copy of the game is required, as none of its files are included here. The setup program works on the existing installation, backs up every file it changes, and can restore them at any time.
 
+> [!TIP]
+> Best paired with the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1) by Shaalek, and [MTX Mototrax Widescreen FOV Fix](https://community.pcgamingwiki.com/files/file/3380-mtx-mototrax-widescreen-fov-fix/) by AlphaYellow for the best experience!
+
 ## How to install
 
 Installing requires MTX Mototrax for PC, already installed, and takes a couple of minutes.
