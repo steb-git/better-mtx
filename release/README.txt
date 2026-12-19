@@ -80,6 +80,9 @@ MTX Mototrax on the PSP has 5 songs the PC version doesn't, its copies of the ot
 (clearer highs), and it has 32 extra race tracks ("MTX Racing Track"). If you have your own disc image
 (.iso) of MTX Mototrax for PSP (US, ULUS-10138), setup can add them to your PC game:
 
+The 5 PSP-only songs: God Forbid - Better Days (Instrumental), Misfits - 20 Eyes, Pennywise - Now I Know,
+The Stooges - Funhouse, Thrice - Artist in the Ambulance.
+
 * At the end of setup, answer y to "Add them now?" and pick the .iso file. It takes about a minute.
 * Did it later? Just run BetterMTX-Setup.exe again; it asks again until the extras are in.
 * Or from a command prompt: BetterMTX-Setup.exe "/psp:D:\path\to\your.iso"

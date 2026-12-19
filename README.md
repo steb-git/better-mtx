@@ -49,6 +49,15 @@ MTX Mototrax on the PSP got a few things the PC version never did: 5 more songs,
 - Answer **y** at the end of setup and pick the .iso. It takes about a minute.
 - Got the disc image later? Run BetterMTX-Setup.exe again, and it asks again. From a command prompt, BetterMTX-Setup.exe "/psp:D:\path\to\your.iso" works as well.
 
+The 5 songs only the PSP version has:
+
+| Band | Song |
+|---|---|
+| God Forbid | Better Days (Instrumental) |
+| Misfits | 20 Eyes |
+| Pennywise | Now I Know |
+| The Stooges | Funhouse |
+| Thrice | Artist in the Ambulance |
 The PSP soundtrack then plays in place of the PC's, and the tracks show up under **Exhibition > MTX Racing Track**. None of it ships with Better MTX, and nothing is downloaded: it all comes from your disc image. The songs are converted into Better MTX's own song files, which only the game plays, so it's not a music rip either. Uninstalling removes the extras along with everything else.
 
 ### Updating
