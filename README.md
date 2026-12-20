@@ -12,7 +12,8 @@
 
 > [!IMPORTANT]
 > Recent releases has been false-flagged by a small handful of antivirus vendors, this is a harmless **false-positive** due to the installer's EXE patching mechanism for the 4GB patch (which abusive threat actors tend to abuse).
-> I assure you that this file is **safe** as the code is open for you to inspect
+> I assure you that this file is **safe** as the code is open for you to inspect.
+> 
 > As of now, I am submitting the releases for a false positive report, which should clear out the false detections.
 
 Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC release by Beenox, Aspyr) up to speed on today's PCs with several quality-of-life features that further enhances your gameplay experience. All it takes is a simple installation, plug in just about any controller and you're good to go. You'll begin to see the right buttons on screen, feel the bike through your hands with advanced haptics and speakers, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
