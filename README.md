@@ -23,6 +23,9 @@ A copy of the game is required, as none of its files are included here. The setu
 > [!TIP]
 > Best paired with the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1) by Shaalek for the best experience! The [MTX Mototrax Widescreen Fix](https://github.com/alphayellow1/AlphaYellowWidescreenFixes/releases/tag/mtxmototrax) by AlphaYellow now comes included.
 
+> [!IMPORTANT]
+> Recent releases has been false-flagged by a small handful of antivirus vendors, this is a false-positive due to the installer's EXE patching mechanism for the 4GB patch (which abusive threat actors tend to abuse). I assure you that this file is **safe.** 
+
 ## How to install
 
 Installing requires MTX Mototrax for PC, already installed, and takes a couple of minutes.
