@@ -102,6 +102,25 @@ target_include_directories(at3dec PRIVATE "${AT3_ROOT}" "${CMAKE_SOURCE_DIR}/../
 target_compile_definitions(at3dec PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 target_compile_options(at3dec PRIVATE /W0)
 
+# Version information (Properties > Details) on the binaries that ship: name, description, version, author
+function(bettermtx_version_info target filename filetype description)
+  set(VI_NAME "${target}")
+  set(VI_FILENAME "${filename}")
+  set(VI_FILETYPE "${filetype}")
+  set(VI_DESCRIPTION "${description}")
+  configure_file("${CMAKE_SOURCE_DIR}/version.rc.in" "${CMAKE_BINARY_DIR}/version_${target}.rc" @ONLY)
+  target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/version_${target}.rc")
+endfunction()
+bettermtx_version_info(BetterMTX "BetterMTX.asi" VFT_DLL "Better MTX plugin for MTX Mototrax")
+bettermtx_version_info(setup "BetterMTX-Setup.exe" VFT_APP "Better MTX setup")
+bettermtx_version_info(at3dec "BetterMTX-at3.dll" VFT_DLL "Better MTX audio decoder for the PSP import (FFmpeg ATRAC3plus)")
+# Also against antivirus false positives: a real PE checksum (the linker leaves 0 without /RELEASE) and, for setup,
+# a manifest naming it and the Windows versions it supports (merged with the linker's asInvoker one).
+foreach(t BetterMTX setup at3dec)
+  target_link_options(${t} PRIVATE /RELEASE)
+endforeach()
+target_sources(setup PRIVATE setup/setup.manifest)
+
 # Decodes a Better MTX song file (PSP import) to WAV, for checks
 add_executable(songcheck test/songcheck.cpp)
 target_link_libraries(songcheck PRIVATE opus)
