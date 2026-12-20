@@ -10,7 +10,7 @@
  
 <p align=left>Join the discussion! <a href="https://discord.gg/FN9ebHNBvf">MTX Modding Discord</a></p>
 
-> [!IMPORTANT]
+> [!TIP]
 > Recent releases has been false-flagged by a small handful of antivirus vendors, this is a harmless **false-positive** due to the installer's EXE patching mechanism for the 4GB patch (which harmful threat actors tend to abuse).
 > I assure you that this file is **safe** as the code is open for you to inspect.
 > 
