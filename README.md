@@ -10,6 +10,11 @@
  
 <p align=left>Join the discussion! <a href="https://discord.gg/FN9ebHNBvf">MTX Modding Discord</a></p>
 
+> [!IMPORTANT]
+> Recent releases has been false-flagged by a small handful of antivirus vendors, this is a harmless **false-positive** due to the installer's EXE patching mechanism for the 4GB patch (which abusive threat actors tend to abuse).
+> I assure you that this file is **safe** as the code is open for you to inspect
+> As of now, I am submitting the releases for a false positive report, which should clear out the false detections.
+
 Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC release by Beenox, Aspyr) up to speed on today's PCs with several quality-of-life features that further enhances your gameplay experience. All it takes is a simple installation, plug in just about any controller and you're good to go. You'll begin to see the right buttons on screen, feel the bike through your hands with advanced haptics and speakers, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
 
 It lets you experience the game as if it were on Console, with better controller support (we mean, **COMPLETE support** for DualShock 4, DualSense specific features, and XBOX mappings), and the same fast-paced motocross action that you're after.
@@ -22,9 +27,6 @@ A copy of the game is required, as none of its files are included here. The setu
 
 > [!TIP]
 > Best paired with the [MTX PRO mod](https://www.moddb.com/mods/mtx-pro-mod-v01/downloads/mtx-pro-v0-1) by Shaalek for the best experience! The [MTX Mototrax Widescreen Fix](https://github.com/alphayellow1/AlphaYellowWidescreenFixes/releases/tag/mtxmototrax) by AlphaYellow now comes included.
-
-> [!IMPORTANT]
-> Recent releases has been false-flagged by a small handful of antivirus vendors, this is a false-positive due to the installer's EXE patching mechanism for the 4GB patch (which abusive threat actors tend to abuse). I assure you that this file is **safe.** 
 
 ## How to install
 
