@@ -108,10 +108,8 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 
 ## What's in it
 
-<table>
-<tr><th>What</th><th>What it does</th></tr>
+### Display
 
-<tr><td><b>Display</b></td><td>
 <ul>
 <li>Renders at the screen's resolution with a wider field of view, through AlphaYellow's widescreen fix (included)</li>
 <li>Windowed, borderless and fullscreen modes, switchable while playing</li>
@@ -122,19 +120,18 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>In a window or borderless, the game keeps running while another window is in front, so screen sharing and overlays don't freeze it</li>
 <li>An option to skip the logo and intro movies and go straight to the menus</li>
 </ul>
-<table>
-<tr><td align=center><img src="docs/images/menu-before.jpg" width="320" alt="Original main menu, stretched to the wide screen"><br><sub>Before: stretched to fit</sub></td>
-<td align=center><img src="docs/images/menu-after.jpg" width="320" alt="Better MTX main menu, kept 4:3"><br><sub>After: the original 4:3 proportions</sub></td></tr>
-</table>
-<img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
-<sub>Mid-race on a wide screen, with the HUD in the corners</sub><br><br>
-<table>
-<tr><td align=center><img src="docs/images/display-options.jpg" width="320" alt="Display page: button icons, stretch UI, game and UI brightness, Discord status, Skip Intro, Advanced Display"><br><sub>The Display page</sub></td>
-<td align=center><img src="docs/images/advanced-display.jpg" width="320" alt="Advanced Display page: window mode, window size, speed blur, soft shadows, smooth edges, vignette"><br><sub>Advanced Display: the window and the graphics extras</sub></td></tr>
-</table>
-</td></tr>
 
-<tr><td><b>Graphics</b></td><td>
+<img src="docs/images/menu-before.jpg" width="400" alt="Original main menu, stretched to the wide screen"> <img src="docs/images/menu-after.jpg" width="400" alt="Better MTX main menu, kept 4:3"><br>
+<sub>Before: stretched to fit &nbsp;·&nbsp; After: the original 4:3 proportions</sub>
+
+<img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
+<sub>Mid-race on a wide screen, with the HUD in the corners</sub>
+
+<img src="docs/images/display-options.jpg" width="400" alt="Display page: button icons, stretch UI, game and UI brightness, Discord status, Skip Intro, Advanced Display"> <img src="docs/images/advanced-display.jpg" width="400" alt="Advanced Display page: window mode, window size, speed blur, soft shadows, smooth edges, vignette"><br>
+<sub>The Display page &nbsp;·&nbsp; Advanced Display: the window and the graphics extras</sub>
+
+### Graphics
+
 <ul>
 <li><b>Speed Blur:</b> the world streaks past with your speed while your rider and bike stay sharp, the way modern racing games do it. The ground beside you blurs the most and the distance hardly at all, and it looks the same at any frame rate</li>
 <li><b>Soft Shadows:</b> the rider's shadow gets a soft edge instead of the original blocky, stepped one</li>
@@ -143,17 +140,18 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Everything is under <b>Display &gt; Advanced Display</b>, and Speed Blur, Soft Shadows and Smooth Edges are on by default</li>
 <li>60 fps comes first: where a heavy part of a level drops below 60, the blur takes fewer samples, then Smooth Edges and then the blur step aside, and each comes back after 30 seconds at 60</li>
 </ul>
+
 <img src="docs/images/speed-blur.jpg" width="480" alt="Riding at 53 mph in a night stadium: the ground and track markers streak past, the rider stays sharp"><br>
-<sub>Speed Blur at 53 mph</sub><br><br>
+<sub>Speed Blur at 53 mph</sub>
+
 <img src="docs/images/vignette.jpg" width="480" alt="The same spot four times: Vignette Off, Sides, Top and Both"><br>
 <sub>Vignette: Off, Sides, Top and Both</sub>
-<table>
-<tr><td align=center><img src="docs/images/shadows-original.jpg" width="320" alt="The rider's original shadow, with blocky stepped edges"><br><sub>The original shadow</sub></td>
-<td align=center><img src="docs/images/shadows-soft.jpg" width="320" alt="The same shadow with Soft Shadows, with a soft edge"><br><sub>Soft Shadows</sub></td></tr>
-</table>
-</td></tr>
 
-<tr><td><b>Photo Mode</b></td><td>
+<img src="docs/images/shadows-original.jpg" width="400" alt="The rider's original shadow, with blocky stepped edges"> <img src="docs/images/shadows-soft.jpg" width="400" alt="The same shadow with Soft Shadows, with a soft edge"><br>
+<sub>The original shadow &nbsp;·&nbsp; Soft Shadows</sub>
+
+### Photo Mode
+
 <ul>
 <li>Pause a race or free ride and pick <b>Photo Mode</b>: the game freezes, rider, bike and flying dirt included, and the camera is yours</li>
 <li>Orbit around your bike or fly a free camera, with zoom and tilt</li>
@@ -164,45 +162,41 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Photos are saved as full-resolution PNGs in <b>Pictures\MTX Mototrax Captures</b>, without the menus or the HUD</li>
 <li>Works with a controller or with the keyboard and mouse</li>
 </ul>
-<img src="docs/images/photo-mode.jpg" width="480" alt="A photo: the rider stretched out behind the bike in a Superman, the front wheel close to the camera, with motion blur, letterbox and Better MTX logo"><br>
-<sub>A Superman, with motion blur, letterbox and logo</sub><br><br>
-<table>
-<tr><td align=center><img src="docs/images/photo-panel.jpg" width="320" alt="Photo Mode's panel in the top left, Watermark tab, with keyboard prompts along the bottom"><br><sub>The panel: Watermark tab</sub></td>
-<td align=center><img src="docs/images/photo-panel-lens.jpg" width="320" alt="Photo Mode's panel, Lens tab: focus blur, motion blur, background blur and speed lines, over a bike without its rider"><br><sub>Lens tab: the blurs and speed lines</sub></td></tr>
-<tr><td align=center><img src="docs/images/photo-rider-hidden.jpg" width="320" alt="Rider hidden: just the bike, with the stadium blurred behind it"><br><sub>Rider hidden, focus on the bike</sub></td>
-<td align=center><img src="docs/images/photo-letterbox.jpg" width="320" alt="Seven riders leaving the start gate at night, with a letterbox"><br><sub>The whole field at the start</sub></td></tr>
-</table>
-<b>Gallery</b>, all taken in Photo Mode:
-<table>
-<tr><td align=center><img src="docs/images/gallery-sunset.jpg" width="320" alt="A rider in mid-trick high above a stadium, dark against a bright evening sky"><br><sub>Against the evening sky</sub></td>
-<td align=center><img src="docs/images/gallery-frame.jpg" width="320" alt="A rider with both feet up over the bars on a dirt slope, in a white frame"><br><sub>Feet up, with the white frame</sub></td></tr>
-<tr><td align=center><img src="docs/images/gallery-forest.jpg" width="320" alt="A rider leaning into a turn between tall redwoods"><br><sub>Through the redwoods</sub></td>
-<td align=center><img src="docs/images/gallery-dust.jpg" width="320" alt="A rider seen from the side in a cloud of dust"><br><sub>Dust in the last light</sub></td></tr>
-<tr><td align=center><img src="docs/images/gallery-slide.jpg" width="320" alt="A rider with one foot down, sliding through dirt in a stadium"><br><sub>Foot down</sub></td>
-<td align=center><img src="docs/images/gallery-compound.jpg" width="320" alt="A rider throwing up dirt out of a turn, trees blurred behind"><br><sub>Out of the turn</sub></td></tr>
-<tr><td align=center><img src="docs/images/gallery-bus.jpg" width="320" alt="A rider sliding past Travis Pastrana's bus"><br><sub>Past Travis Pastrana's bus</sub></td>
-<td align=center><img src="docs/images/gallery-berm.jpg" width="320" alt="A rider in front of a dirt berm and tall trees, dust behind the bike"><br><sub>Off the berm</sub></td></tr>
-</table>
-</td></tr>
 
-<tr><td><b>Camera</b></td><td>
+<img src="docs/images/photo-mode.jpg" width="480" alt="A photo: the rider stretched out behind the bike in a Superman, the front wheel close to the camera, with motion blur, letterbox and Better MTX logo"><br>
+<sub>A Superman, with motion blur, letterbox and logo</sub>
+
+<img src="docs/images/photo-panel.jpg" width="400" alt="Photo Mode's panel in the top left, Watermark tab, with keyboard prompts along the bottom"> <img src="docs/images/photo-panel-lens.jpg" width="400" alt="Photo Mode's panel, Lens tab: focus blur, motion blur, background blur and speed lines, over a bike without its rider"><br>
+<sub>The panel: Watermark tab &nbsp;·&nbsp; Lens tab: the blurs and speed lines</sub>
+
+<img src="docs/images/photo-rider-hidden.jpg" width="400" alt="Rider hidden: just the bike, with the stadium blurred behind it"> <img src="docs/images/photo-letterbox.jpg" width="400" alt="Seven riders leaving the start gate at night, with a letterbox"><br>
+<sub>Rider hidden, focus on the bike &nbsp;·&nbsp; The whole field at the start</sub>
+
+<b>Gallery</b>, all taken in Photo Mode:
+
+<img src="docs/images/gallery-sunset.jpg" width="400" alt="A rider in mid-trick high above a stadium, dark against a bright evening sky"> <img src="docs/images/gallery-frame.jpg" width="400" alt="A rider with both feet up over the bars on a dirt slope, in a white frame"> <img src="docs/images/gallery-forest.jpg" width="400" alt="A rider leaning into a turn between tall redwoods"> <img src="docs/images/gallery-dust.jpg" width="400" alt="A rider seen from the side in a cloud of dust"> <img src="docs/images/gallery-slide.jpg" width="400" alt="A rider with one foot down, sliding through dirt in a stadium"> <img src="docs/images/gallery-compound.jpg" width="400" alt="A rider throwing up dirt out of a turn, trees blurred behind"> <img src="docs/images/gallery-bus.jpg" width="400" alt="A rider sliding past Travis Pastrana's bus"> <img src="docs/images/gallery-berm.jpg" width="400" alt="A rider in front of a dirt berm and tall trees, dust behind the bike">
+
+### Camera
+
 <ul>
 <li><b>Field of View:</b> widen or narrow the riding camera, from -10 to +30 degrees. The camera keeps its distance from the bike, so a wider view shows more around you</li>
 <li><b>More Cameras:</b> the change-view button cycles through five more chase views after the game's three: Close, Far, Very Far, High and Low</li>
 </ul>
-<img src="docs/images/camera-options.jpg" width="480" alt="Camera page: Field of View and More Cameras">
-</td></tr>
 
-<tr><td><b>Settings in the game</b></td><td>
+<img src="docs/images/camera-options.jpg" width="480" alt="Camera page: Field of View and More Cameras">
+
+### Settings in the game
+
 <ul>
 <li>All settings are under <b>Options &gt; Better MTX</b>, and apply and save when leaving a page, no restart needed</li>
 <li>Separate pages for Display, Advanced Display, Controls, Camera, Vibration, Xbox controller, DualShock 4 and DualSense</li>
 <li>No config file editing required, though <code>BetterMTX.ini</code> is still there for manual changes</li>
 </ul>
-<img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu: Display, Controls, Camera, Vibration, Xbox controller, DualShock 4, DualSense">
-</td></tr>
 
-<tr><td><b>Controllers</b></td><td>
+<img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu: Display, Controls, Camera, Vibration, Xbox controller, DualShock 4, DualSense">
+
+### Controllers
+
 <ul>
 <li>Xbox, DualShock 4, DualSense, Switch Pro and most other controllers work without extra tools</li>
 <li>RT accelerates and LT brakes by default, with the original Xbox and PS2 layouts available as alternatives</li>
@@ -212,28 +206,33 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>A controller disconnecting mid-race pauses the game until it reconnects, or the keyboard can take over</li>
 <li>The pause menu's Help page shows the controls for the connected controller</li>
 </ul>
-<table>
-<tr><td align=center><img src="docs/images/pause-help.jpg" width="320" alt="Pause menu help page with the Xbox controller layout"><br><sub>Help with an Xbox controller</sub></td>
-<td align=center><img src="docs/images/pause-help-ps.jpg" width="320" alt="Pause menu help page with the PlayStation controller layout"><br><sub>Help with a PlayStation controller</sub></td></tr>
-</table>
-</td></tr>
 
-<tr><td><b>Button icons</b></td><td>
+<img src="docs/images/pause-help.jpg" width="400" alt="Pause menu help page with the Xbox controller layout"> <img src="docs/images/pause-help-ps.jpg" width="400" alt="Pause menu help page with the PlayStation controller layout"><br>
+<sub>Help with an Xbox controller &nbsp;·&nbsp; Help with a PlayStation controller</sub>
+
+### Button icons
+
 <ul>
 <li>On-screen prompts show controller buttons instead of keyboard keys</li>
 <li>PlayStation controllers get PlayStation icons; all other controllers get Xbox icons</li>
 <li>The icons switch immediately when a different controller is used, and switch to keyboard keys as soon as a key is pressed</li>
 <li>Trick combos in the Trick Book show the matching buttons too</li>
 </ul>
-<table>
-<tr><td><sub>Original</sub></td><td><img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept"></td></tr>
-<tr><td><sub>Xbox</sub></td><td><img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate"></td></tr>
-<tr><td><sub>PlayStation</sub></td><td><img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate"></td></tr>
-<tr><td><sub>Keyboard</sub></td><td><img src="docs/images/icons-keyboard.jpg" width="540" alt="Better MTX on the keyboard (Trick Book): trick combo left, S, E; ESC back, ENT play, - and = rotate"></td></tr>
-</table>
-</td></tr>
 
-<tr><td><b>Vibration</b></td><td>
+<sub>Original</sub><br>
+<img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept">
+
+<sub>Xbox</sub><br>
+<img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate">
+
+<sub>PlayStation</sub><br>
+<img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate">
+
+<sub>Keyboard</sub><br>
+<img src="docs/images/icons-keyboard.jpg" width="540" alt="Better MTX on the keyboard (Trick Book): trick combo left, S, E; ESC back, ENT play, - and = rotate">
+
+### Vibration
+
 <ul>
 <li>Tuned separately for each type of controller</li>
 <li>Xbox One and Series controllers carry the engine through RT, the brakes through LT, and bumps and landings through both triggers</li>
@@ -241,56 +240,60 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>The DualShock 4 adds a light engine buzz</li>
 <li>The DualSense's adaptive triggers add resistance and vibration while riding (and go slack when paused or in menus), and over Bluetooth its HD haptics play the engine, the ground and every landing</li>
 </ul>
-<img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
-</td></tr>
 
-<tr><td><b>DualShock 4</b></td><td>
+<img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
+
+### DualShock 4
+
 <ul>
 <li>The lightbar glows yellow or matches the colour of the bike's brand</li>
 <li>Over Bluetooth, the announcer, menu sounds and engine play through the controller's speaker</li>
 </ul>
-<img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
-</td></tr>
 
-<tr><td><b>DualSense</b></td><td>
+<img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
+
+### DualSense
+
 <ul>
 <li>Over Bluetooth, HD haptics replace plain rumble: the engine's beat follows the revs, each grip feels its own wheel, and landings and crashes hit hard</li>
 <li>The announcer, menu sounds and engine play through the controller's speaker, like on the DualShock 4</li>
 <li>The gas trigger has a light step before full throttle and buzzes with the engine</li>
 <li>The lightbar glows yellow or matches the colour of the bike's brand</li>
 </ul>
-<img src="docs/images/dualsense.jpg" width="480" alt="DualSense page: adaptive triggers, lightbar, lightbar colour, bike colour">
-</td></tr>
 
-<tr><td><b>Feel the track</b></td><td>
+<img src="docs/images/dualsense.jpg" width="480" alt="DualSense page: adaptive triggers, lightbar, lightbar colour, bike colour">
+
+### Feel the track
+
 <ul>
 <li>The mod follows the bike's speed, airtime and the surface under each wheel</li>
 <li>Bumps, slides and hard landings come through the controller as vibration</li>
 </ul>
-<img src="docs/images/terrain.jpg" width="480" alt="A wheelie on a dirt track">
-</td></tr>
 
-<tr><td><b>Discord</b></td><td>
+<img src="docs/images/terrain.jpg" width="480" alt="A wheelie on a dirt track">
+
+### Discord
+
 <ul>
 <li>Discord shows the current mode, track, race position and lap, and when you're in Photo Mode</li>
 <li>The status can be turned off on the Display page</li>
 </ul>
-<img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
-</td></tr>
 
-<tr><td><b>Console extras</b></td><td>
+<img src="docs/images/discord.png" width="400" alt="Discord activity: MTX Mototrax, Minneapolis Supercross, exhibition race, 5th of 8, lap 1/3, paused">
+
+### Console extras
+
 <ul>
 <li>Optional, from your own PS2, Xbox or PSP disc image: the console soundtrack (5 extra songs, plus clearer copies of the other 31)</li>
 <li>From the PSP disc, 32 extra race tracks under Exhibition &gt; MTX Racing Track</li>
 <li>Can be added during setup or any time later</li>
 </ul>
-<table>
-<tr><td align=center><img src="docs/images/psp-tracks.jpg" width="320" alt="The MTX Racing Track menu listing the PSP's tracks: Attica, Bakersfield, Belleville, Bellmead and more"><br><sub>The PSP's 32 tracks, under Exhibition</sub></td>
-<td align=center><img src="docs/images/psp-playlist.jpg" width="320" alt="The Playlist with the PSP soundtrack, from Fear to The Stooges"><br><sub>The PSP soundtrack in the Playlist</sub></td></tr>
-</table>
-</td></tr>
 
-<tr><td><b>Under the hood</b></td><td>
+<img src="docs/images/psp-tracks.jpg" width="400" alt="The MTX Racing Track menu listing the PSP's tracks: Attica, Bakersfield, Belleville, Bellmead and more"> <img src="docs/images/psp-playlist.jpg" width="400" alt="The Playlist with the PSP soundtrack, from Fear to The Stooges"><br>
+<sub>The PSP's 32 tracks, under Exhibition &nbsp;·&nbsp; The PSP soundtrack in the Playlist</sub>
+
+### Under the hood
+
 <ul>
 <li>A 4 GB memory patch makes out-of-memory crashes less likely</li>
 <li>A bigger buffer for the game's script text fixes random crashes and freezes</li>
@@ -298,8 +301,6 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Brighter, more readable menu colours</li>
 <li>Every patch is verified before it is applied, and the uninstaller reverts all of them</li>
 </ul>
-</td></tr>
-</table>
 
 ## For developers
 
