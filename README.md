@@ -106,7 +106,7 @@ Installs of MTX Enhanced (this mod's former name) update the same way. Setup rem
 
 Reports with `BetterMTX.log` attached are much easier to track down. The log is saved next to `BetterMTX.ini`. The `README.txt` in the zip has more details.
 
-## What's in it
+## Better MTX features
 
 ### Display
 
