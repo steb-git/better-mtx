@@ -76,7 +76,7 @@ The race tracks were made for the PSP version and are only on its disc, so a PS2
 - Answer **y** at the end of setup and pick the .iso (Ctrl+click to pick more than one). It takes about a minute.
 - Got a disc image later? Run BetterMTX-Setup.exe again, and it asks again. It keeps what you already have, and only swaps songs for better-sounding ones. From a command prompt, `BetterMTX-Setup.exe "/disc:D:\path\to\your.iso"` works as well (repeat `/disc:` for more).
 
-<img src="docs/images/setup-psp.png" width="600" alt="Setup after installing: every step done, then the console extras question, Add them now? [y/N]"><br>
+<img src="docs/images/setup-psp.png" width="100%" alt="Setup after installing: every step done, then the console extras question, Add them now? [y/N]"><br>
 <sub>The end of setup, asking about the extras</sub>
 
 The 5 songs only the console versions have:
@@ -124,7 +124,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <img src="docs/images/menu-before.jpg" width="400" alt="Original main menu, stretched to the wide screen"> <img src="docs/images/menu-after.jpg" width="400" alt="Better MTX main menu, kept 4:3"><br>
 <sub>Before: stretched to fit &nbsp;·&nbsp; After: the original 4:3 proportions</sub>
 
-<img src="docs/images/race.jpg" width="480" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
+<img src="docs/images/race.jpg" width="100%" alt="Racing in Minneapolis Supercross: lap counter, position, timer and speedometer in the screen corners"><br>
 <sub>Mid-race on a wide screen, with the HUD in the corners</sub>
 
 <img src="docs/images/display-options.jpg" width="400" alt="Display page: button icons, stretch UI, game and UI brightness, Discord status, Skip Intro, Advanced Display"> <img src="docs/images/advanced-display.jpg" width="400" alt="Advanced Display page: window mode, window size, speed blur, soft shadows, smooth edges, vignette"><br>
@@ -141,10 +141,10 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>60 fps comes first: where a heavy part of a level drops below 60, the blur takes fewer samples, then Smooth Edges and then the blur step aside, and each comes back after 30 seconds at 60</li>
 </ul>
 
-<img src="docs/images/speed-blur.jpg" width="480" alt="Riding at 53 mph in a night stadium: the ground and track markers streak past, the rider stays sharp"><br>
+<img src="docs/images/speed-blur.jpg" width="100%" alt="Riding at 53 mph in a night stadium: the ground and track markers streak past, the rider stays sharp"><br>
 <sub>Speed Blur at 53 mph</sub>
 
-<img src="docs/images/vignette.jpg" width="480" alt="The same spot four times: Vignette Off, Sides, Top and Both"><br>
+<img src="docs/images/vignette.jpg" width="100%" alt="The same spot four times: Vignette Off, Sides, Top and Both"><br>
 <sub>Vignette: Off, Sides, Top and Both</sub>
 
 <img src="docs/images/shadows-original.jpg" width="400" alt="The rider's original shadow, with blocky stepped edges"> <img src="docs/images/shadows-soft.jpg" width="400" alt="The same shadow with Soft Shadows, with a soft edge"><br>
@@ -163,7 +163,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Works with a controller or with the keyboard and mouse</li>
 </ul>
 
-<img src="docs/images/photo-mode.jpg" width="480" alt="A photo: the rider stretched out behind the bike in a Superman, the front wheel close to the camera, with motion blur, letterbox and Better MTX logo"><br>
+<img src="docs/images/photo-mode.jpg" width="100%" alt="A photo: the rider stretched out behind the bike in a Superman, the front wheel close to the camera, with motion blur, letterbox and Better MTX logo"><br>
 <sub>A Superman, with motion blur, letterbox and logo</sub>
 
 <img src="docs/images/photo-panel.jpg" width="400" alt="Photo Mode's panel in the top left, Watermark tab, with keyboard prompts along the bottom"> <img src="docs/images/photo-panel-lens.jpg" width="400" alt="Photo Mode's panel, Lens tab: focus blur, motion blur, background blur and speed lines, over a bike without its rider"><br>
@@ -183,7 +183,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li><b>More Cameras:</b> the change-view button cycles through five more chase views after the game's three: Close, Far, Very Far, High and Low</li>
 </ul>
 
-<img src="docs/images/camera-options.jpg" width="480" alt="Camera page: Field of View and More Cameras">
+<img src="docs/images/camera-options.jpg" width="100%" alt="Camera page: Field of View and More Cameras">
 
 ### Settings in the game
 
@@ -193,7 +193,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>No config file editing required, though <code>BetterMTX.ini</code> is still there for manual changes</li>
 </ul>
 
-<img src="docs/images/settings-menu.jpg" width="480" alt="The Options > Better MTX menu: Display, Controls, Camera, Vibration, Xbox controller, DualShock 4, DualSense">
+<img src="docs/images/settings-menu.jpg" width="100%" alt="The Options > Better MTX menu: Display, Controls, Camera, Vibration, Xbox controller, DualShock 4, DualSense">
 
 ### Controllers
 
@@ -220,16 +220,16 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 </ul>
 
 <sub>Original</sub><br>
-<img src="docs/images/icons-before.jpg" width="400" alt="Original prompt: ENT accept">
+<img src="docs/images/icons-before.jpg" width="100%" alt="Original prompt: ENT accept">
 
 <sub>Xbox</sub><br>
-<img src="docs/images/icons-after.jpg" width="540" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate">
+<img src="docs/images/icons-after.jpg" width="100%" alt="Better MTX with an Xbox controller (Trick Book): trick combo left, Y, X; B back, A play, right stick rotate">
 
 <sub>PlayStation</sub><br>
-<img src="docs/images/icons-ps.jpg" width="540" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate">
+<img src="docs/images/icons-ps.jpg" width="100%" alt="Better MTX with a PlayStation controller (Trick Book): trick combo left, Triangle, Square; Circle back, Cross play, L2/R2 rotate">
 
 <sub>Keyboard</sub><br>
-<img src="docs/images/icons-keyboard.jpg" width="540" alt="Better MTX on the keyboard (Trick Book): trick combo left, S, E; ESC back, ENT play, - and = rotate">
+<img src="docs/images/icons-keyboard.jpg" width="100%" alt="Better MTX on the keyboard (Trick Book): trick combo left, S, E; ESC back, ENT play, - and = rotate">
 
 ### Vibration
 
@@ -241,7 +241,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>The DualSense's adaptive triggers add resistance and vibration while riding (and go slack when paused or in menus), and over Bluetooth its HD haptics play the engine, the ground and every landing</li>
 </ul>
 
-<img src="docs/images/vibration.jpg" width="480" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
+<img src="docs/images/vibration.jpg" width="100%" alt="Vibration page: game rumble, engine buzz, idle buzz, ground rumble, brake feel">
 
 ### DualShock 4
 
@@ -250,7 +250,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Over Bluetooth, the announcer, menu sounds and engine play through the controller's speaker</li>
 </ul>
 
-<img src="docs/images/dualshock4.jpg" width="480" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
+<img src="docs/images/dualshock4.jpg" width="100%" alt="DualShock 4 page: lightbar, colour, bike colour, speaker settings">
 
 ### DualSense
 
@@ -261,7 +261,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>The lightbar glows yellow or matches the colour of the bike's brand</li>
 </ul>
 
-<img src="docs/images/dualsense.jpg" width="480" alt="DualSense page: adaptive triggers, lightbar, lightbar colour, bike colour">
+<img src="docs/images/dualsense.jpg" width="100%" alt="DualSense page: adaptive triggers, lightbar, lightbar colour, bike colour">
 
 ### Feel the track
 
@@ -270,7 +270,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Bumps, slides and hard landings come through the controller as vibration</li>
 </ul>
 
-<img src="docs/images/terrain.jpg" width="480" alt="A wheelie on a dirt track">
+<img src="docs/images/terrain.jpg" width="100%" alt="A wheelie on a dirt track">
 
 ### Discord
 
