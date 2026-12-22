@@ -3,7 +3,7 @@
 <h1 align=center>Better MTX for MTX Mototrax PC</h1>
 
 
-<p align=center><img width="560" alt="Better MTX logo" src="docs/images/logo.png" /></p>
+<p><img src="https://media.moddb.com/images/members/6/5001/5000166/profile/BETTER_MTX_BANNER_2_1.png" alt="BETTER MTX BANNER 2 1"  style="width: 100%; height: auto; display: block;"  /></p>
 
 > Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
 >
