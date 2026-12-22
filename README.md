@@ -21,7 +21,7 @@
 > [!WARNING]
 > **Your antivirus might flag this release.** A few vendors on VirusTotal still do, and it's a **false positive**. Better MTX patches the game's EXE (for the 4 GB patch) and changes the game's memory while it runs, which can look suspicious to an antivirus, and the files are new and unsigned.
 >
-> - Microsoft and Bitdefender have reviewed the plugin (`BetterMTX.asi`) and found it **clean**. I report the remaining detections to their vendors too, but they can take a few days to clear.
+> - Microsoft has reviewed both the setup and the plugin (`BetterMTX.asi`) and found them **clean**, and so did Bitdefender for the plugin. I report the remaining detections to their vendors too, but they can take a few days to clear.
 > - If a file gets blocked or goes missing, update your antivirus, check the hash above, then restore the file from quarantine. **If the hash doesn't match, don't run it** and download it again from here.
 
 Better MTX is a fan-made mod that brings **MTX Mototrax** (the 2004 Retail PC release by Beenox, Aspyr) up to speed on today's PCs with several quality-of-life features that further enhances your gameplay experience. All it takes is a simple installation, plug in just about any controller and you're good to go. You'll begin to see the right buttons on screen, feel the bike through your hands with advanced haptics and speakers, play in a proper window, and the menus won't get stretched on a wide screen. There's even a settings menu built right into the game.
@@ -164,13 +164,24 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Photos are saved as full-resolution PNGs in <b>Pictures\MTX Mototrax Captures</b>, without the menus or the HUD</li>
 <li>Works with a controller or with the keyboard and mouse</li>
 </ul>
-<img src="docs/images/photo-mode.jpg" width="480" alt="A photo: the rider frozen in a one-handed Nac Nac over the stadium, letterbox and Better MTX logo"><br>
-<sub>A Nac Nac pose, with letterbox and logo</sub><br><br>
-<img src="docs/images/photo-panel.jpg" width="480" alt="Photo Mode's panel in the top left, Camera tab, rider pose Side Grab, with PlayStation button prompts"><br>
-<sub>The panel, in the top left</sub>
+<img src="docs/images/photo-mode.jpg" width="480" alt="A photo: the rider stretched out behind the bike in a Superman, the front wheel close to the camera, with motion blur, letterbox and Better MTX logo"><br>
+<sub>A Superman, with motion blur, letterbox and logo</sub><br><br>
 <table>
+<tr><td align=center><img src="docs/images/photo-panel.jpg" width="320" alt="Photo Mode's panel in the top left, Watermark tab, with keyboard prompts along the bottom"><br><sub>The panel: Watermark tab</sub></td>
+<td align=center><img src="docs/images/photo-panel-lens.jpg" width="320" alt="Photo Mode's panel, Lens tab: focus blur, motion blur, background blur and speed lines, over a bike without its rider"><br><sub>Lens tab: the blurs and speed lines</sub></td></tr>
 <tr><td align=center><img src="docs/images/photo-rider-hidden.jpg" width="320" alt="Rider hidden: just the bike, with the stadium blurred behind it"><br><sub>Rider hidden, focus on the bike</sub></td>
-<td align=center><img src="docs/images/photo-letterbox.jpg" width="320" alt="Two riders side by side with motion blur and a letterbox"><br><sub>Motion blur and letterbox</sub></td></tr>
+<td align=center><img src="docs/images/photo-letterbox.jpg" width="320" alt="Seven riders leaving the start gate at night, with a letterbox"><br><sub>The whole field at the start</sub></td></tr>
+</table>
+<b>Gallery</b>, all taken in Photo Mode:
+<table>
+<tr><td align=center><img src="docs/images/gallery-sunset.jpg" width="320" alt="A rider in mid-trick high above a stadium, dark against a bright evening sky"><br><sub>Against the evening sky</sub></td>
+<td align=center><img src="docs/images/gallery-frame.jpg" width="320" alt="A rider with both feet up over the bars on a dirt slope, in a white frame"><br><sub>Feet up, with the white frame</sub></td></tr>
+<tr><td align=center><img src="docs/images/gallery-forest.jpg" width="320" alt="A rider leaning into a turn between tall redwoods"><br><sub>Through the redwoods</sub></td>
+<td align=center><img src="docs/images/gallery-dust.jpg" width="320" alt="A rider seen from the side in a cloud of dust"><br><sub>Dust in the last light</sub></td></tr>
+<tr><td align=center><img src="docs/images/gallery-slide.jpg" width="320" alt="A rider with one foot down, sliding through dirt in a stadium"><br><sub>Foot down</sub></td>
+<td align=center><img src="docs/images/gallery-compound.jpg" width="320" alt="A rider throwing up dirt out of a turn, trees blurred behind"><br><sub>Out of the turn</sub></td></tr>
+<tr><td align=center><img src="docs/images/gallery-bus.jpg" width="320" alt="A rider sliding past Travis Pastrana's bus"><br><sub>Past Travis Pastrana's bus</sub></td>
+<td align=center><img src="docs/images/gallery-berm.jpg" width="320" alt="A rider in front of a dirt berm and tall trees, dust behind the bike"><br><sub>Off the berm</sub></td></tr>
 </table>
 </td></tr>
 
