@@ -270,7 +270,7 @@ Reports with `BetterMTX.log` attached are much easier to track down. The log is 
 <li>Bumps, slides and hard landings come through the controller as vibration</li>
 </ul>
 
-<img src="docs/images/terrain.jpg" width="100%" alt="A wheelie on a dirt track">
+<img src="docs/images/feel-the-track.jpg" width="100%" alt="A rider with one foot down in a dirt turn, dust off the wheels and a rival chasing behind">
 
 ### Discord
 
