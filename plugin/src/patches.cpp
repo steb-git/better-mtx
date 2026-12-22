@@ -29,6 +29,10 @@
 #include "perf.h"
 #include "keys.h"
 #include "test.h"
+#include "photo_mode.h"
+#include "shadows.h"
+#include "photo_engine.h"
+#include "camera.h"
 
 namespace {
 
@@ -249,6 +253,21 @@ void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     PerfScope perfScope(kPerfPad);   // the rest is Better MTX's own work
     if (player == 0) { BikeColorPoll(); PollFrontEnd(); DiscordPoll(); UnplugPoll(); UpdatePrompts(); }   // game thread, outside any script call (see bikecolor.cpp)
     if (player == 0) TestTracePad(self);
+    if (PhotoBlocksInput()) {   // photo mode reads the controller and keyboard itself: the game sees nothing pressed
+        self[0x1E] = self[0x1F] = 0xFF;
+        for (int o = 0x20; o <= 0x23; ++o) self[o] = 0x80;
+        for (int o = 0x24; o <= 0x2F; ++o) self[o] = 0;
+        self[0x30] = 0;
+        self[0xEC] = self[0xED] = 0;
+        // ... but its settings list (a game menu) gets the d-pad / arrow keys and Back (Circle)
+        const uint32_t m = player == 0 ? PhotoMenuPad() : 0;
+        static const struct { int bit, b1bit, off; } kMenu[] = {{0, 4, 0x26}, {1, 5, 0x24}, {2, 6, 0x27}, {3, 7, 0x25}};
+        for (auto& k : kMenu)
+            if (m >> k.bit & 1) { self[0x1E] &= ~(1 << k.b1bit); self[k.off] = 0xFF; }
+        if (m & 16) { self[0x1F] &= ~(1 << 5); self[0x29] = 0xFF; }
+        if (m) self[0xEC] = 1;
+        return;
+    }
     if (!self[0xE0]) return;  // game skipped the read (window inactive, input locked, ...)
     if (player < 0 || player >= PadsVirtualCount()) return;
     PadState s = PadsGet(player);
@@ -315,9 +334,14 @@ void __fastcall PadUpdateHook(uint8_t* self, void* edx, int arg) {
     self[0x1E] = b1;
     self[0x1F] = b2;
 
+    // Gyro steering ([Controls] Steering=gyro): the controller's tilt is added to the left stick, only while riding
+    // (menus keep the stick alone). In the air too, like the stick: turning there sets up the landing (a 1.5 test
+    // build ignored tilt during jumps; the user missed that control, 2026-12-20).
+    float lx = s.lx;
+    if (g_cfg.gyroSteering && s.tiltValid && riding) lx = std::clamp(lx + GyroSteerValue(s.tilt), -1.0f, 1.0f);
     // sticks: controller wins when it is off centre (keyboard keeps working otherwise)
     if (std::fabs(s.rx) > 0.01f || std::fabs(s.ry) > 0.01f) { self[0x20] = StickByte(s.rx); self[0x21] = StickByte(s.ry); }
-    if (std::fabs(s.lx) > 0.01f || std::fabs(s.ly) > 0.01f) { self[0x22] = StickByte(s.lx); self[0x23] = StickByte(s.ly); }
+    if (std::fabs(lx) > 0.01f || std::fabs(s.ly) > 0.01f) { self[0x22] = StickByte(lx); self[0x23] = StickByte(s.ly); }
 
     if (b1 != 0xFF || b2 != 0xFF || self[0x30]) self[0xEC] = 1;
     if (!(b1 & 0x08) || !(b2 & 0x40)) self[0xED] = 1;
@@ -370,6 +394,17 @@ int __cdecl ParseButtonHook(const char* p) {
     return n;
 }
 
+// Key names with keyboard prompts: the renderers draw \b codes as the bound key's name from 0x569D50 (in the game's
+// key-name yellow, 0xC8B408). Codes 28-31 (\bs \bt \bu \bv) appear in no game text and are bound to nothing; photo
+// mode's help bar uses them for its own keys (user 2026-12-21: "the keyboard control guides arent yellow like the
+// rest"), so they read like every other key name.
+using KeyName_t = const char*(__cdecl*)(int);
+const char* __cdecl KeyNameHook(int code) {
+    static const char* const kOwn[4] = {"TAB", "H", "R", "SPACE"};
+    if (code >= 28 && code <= 31) return kOwn[code - 28];
+    return ((KeyName_t)0x569D50)(code);
+}
+
 bool SonyControllerPresent() {
     HDEVINFO set = SetupDiGetClassDevsA(&GUID_DEVINTERFACE_HID, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     if (set == INVALID_HANDLE_VALUE) return false;
@@ -414,6 +449,9 @@ void PatchPrompts() {
     for (uintptr_t site : {0x5AFCEBu, 0x5AFD13u, 0x5AFD2Du, 0x5B0DA7u, 0x5B0DD2u})
         hooked += HookCall(site, (void*)&ParseButtonHook, 0x401E90) != 0;
     Log("accept/back prompt hooks: %d/5", hooked);
+    int named = 0;
+    for (uintptr_t site : {0x5AFD4Au, 0x5B0E07u, 0x5B0E53u}) named += HookCall(site, (void*)&KeyNameHook, 0x569D50) != 0;
+    Log("own key name hooks: %d/3", named);
 
     bool ps = !keyboard && (g_cfg.buttonPrompts == "playstation" ||
                             (g_cfg.buttonPrompts == "auto" && SonyControllerPresent()));
@@ -482,6 +520,9 @@ void ApplyGamePatches() {
     InstallPspMusic();
     InstallBrightness();
     InstallDisplayMode();
+    InstallCamera();        // photo mode's free camera, Field of View, more ride cameras
+    InstallPhotoEngine();   // photo mode: frozen texture animation, pause menu, game motion blur
+    InstallShadows();       // soft shadow edges
 }
 
 bool HookImportThunk(uintptr_t thunk, uintptr_t slot, void* hook) {
@@ -515,5 +556,18 @@ bool __cdecl MTXE_PlayStationPad(void* /*params*/, void* /*script*/) {
     if (m == "xbox") return false;
     PadKind k = (PadKind)g_p1Kind.load();
     return k == PadKind::DualShock4 || k == PadKind::DualSense || k == PadKind::DualShock3;
+}
+
+// Photo mode page: what the game's prompts draw right now (icons or key names, which icon font). Read from the
+// renderer's own state, so the page's \b codes and its plain text always agree (2026-12-20 screenshot: the page
+// was made for PlayStation icons while the help bar drew key names).
+int PromptStyleNow() {
+    if (g_promptPatchOk) return !g_glyphPrompts ? 0 : g_psPrompts ? 2 : 1;
+    const std::string& m = g_cfg.buttonPrompts;
+    if (m == "keyboard" || (m == "auto" && g_kbActive)) return 0;
+    if (m == "playstation") return 2;
+    if (m == "xbox") return 1;
+    PadKind k = (PadKind)g_p1Kind.load();
+    return k == PadKind::DualShock4 || k == PadKind::DualSense || k == PadKind::DualShock3 ? 2 : 1;
 }
 

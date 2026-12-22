@@ -19,6 +19,10 @@ struct PadState {
     float lx = 0, ly = 0, rx = 0, ry = 0;   // -1..1, +y = down (DirectInput convention)
     float lt = 0, rt = 0;                   // 0..1
     uint32_t buttons = 0;                   // bit per VirtualButton
+    // Motion sensors ([Controls] GyroSteering on and the controller has them): how far the controller is
+    // turned like a steering wheel, in degrees from level; + = right side down (steer right).
+    bool tiltValid = false;
+    float tilt = 0;
 };
 
 constexpr int kMaxPlayers = 2;
@@ -42,3 +46,6 @@ struct PadsLost {
 };
 PadsLost PadsLastLost();
 int PadsConnectedCount();
+
+// Gyro steering: left stick value (-1..1) for a controller tilt in degrees ([Controls] GyroSensitivity / GyroDeadzone).
+float GyroSteerValue(float tiltDegrees);

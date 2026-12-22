@@ -64,6 +64,29 @@ void TestRead() {
         else if (!std::strncmp(p, "trace=", 6)) g_test.traceAt = std::atoi(p + 6);
         else if (!std::strncmp(p, "skipintro", 9)) g_test.skipIntro = true;
         else if (!std::strncmp(p, "gas=", 4)) g_test.gasScale = (float)std::atof(p + 4);
+        else if (!std::strncmp(p, "photo=", 6)) g_test.photoAt = std::atoi(p + 6);
+        else if (!std::strncmp(p, "ride=", 5)) g_test.rideAt = std::atoi(p + 5);
+        else if (!std::strncmp(p, "blurab", 6)) g_test.blurAB = true;
+        else if (!std::strncmp(p, "blur=", 5)) g_test.speedBlur = std::atoi(p + 5);
+        else if (!std::strncmp(p, "bshot=", 6)) g_test.blurShotAt = std::atoi(p + 6);
+        else if (!std::strcmp(p, "keys")) g_test.keyPrompts = true;
+        else if (!std::strcmp(p, "blurlite")) g_test.blurLite = true;
+        else if (!std::strcmp(p, "flatcut")) g_test.flatCut = true;
+        else if (!std::strcmp(p, "nomask")) g_test.noMask = true;
+        else if (!std::strcmp(p, "sx")) g_test.sx = true;
+        else if (!std::strcmp(p, "race")) g_test.race = true;
+        else if (!std::strcmp(p, "psp")) g_test.psp = true;
+        else if (!std::strncmp(p, "cam=", 4)) g_test.cam = std::atoi(p + 4);
+        else if (!std::strncmp(p, "toggle=", 7)) g_test.toggleAt = std::atoi(p + 7);
+        else if (!std::strncmp(p, "drawprobe=", 10)) g_test.drawProbeAt = std::atoi(p + 10);
+        else if (!std::strcmp(p, "blurdebug")) g_test.blurDebug = 1;
+        else if (!std::strcmp(p, "blurdebug1")) g_test.blurDebug = 2;   // pass 1 only
+        else if (!std::strcmp(p, "shadowab")) g_test.shadowAB = true;
+        else if (!std::strncmp(p, "aa=", 3)) g_test.smoothEdges = std::atoi(p + 3);
+        else if (!std::strncmp(p, "vig=", 4)) g_test.vignette = std::atoi(p + 4);
+        else if (!std::strncmp(p, "rev=", 4)) g_test.revAt = std::atoi(p + 4);
+        else if (!std::strncmp(p, "lag=", 4)) g_test.lagMs = std::atoi(p + 4);
+        else if (!std::strncmp(p, "shadows=", 8)) g_test.softShadows = std::atoi(p + 8);
     }
     if (g_test.quitAfter < 10) g_test.quitAfter = 10;
     if (g_test.startFor < 0) g_test.startFor = 0;
@@ -71,7 +94,7 @@ void TestRead() {
 
 void TestStart() {
     if (!g_test.on) return;
-    g_t0 = GetTickCount();
+    g_t0 = g_test.t0 = GetTickCount();
     Log("test: background test mode (quit after %d s, Start taps for %d s): window off-screen, no controller, "
         "speaker, haptics or Discord, sound silenced (DirectSound buffers)", g_test.quitAfter, g_test.startFor);
     HANDLE t = CreateThread(nullptr, 0, &TestThread, nullptr, 0, nullptr);
@@ -87,6 +110,10 @@ bool TestPad(int player, PadState& s) {
     // Start for 100 ms every 1.5 s, from 4 s in (the window and the first video are up by then)
     const DWORD ms = GetTickCount() - g_t0;
     if (ms >= 4000 && ms < 4000 + (DWORD)g_test.startFor * 1000 && (ms - 4000) % 1500 < 100) s.buttons = 1u << VBTN_START;
+    s.buttons |= g_test.extraButtons;
+    if (GetTickCount() < g_test.startUntil) s.buttons |= 1u << VBTN_START;
+    s.rt = g_test.holdRt;
+    s.lt = g_test.holdLt;
     return true;
 }
 

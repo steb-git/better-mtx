@@ -8,7 +8,7 @@ void PerfSetDisplay(bool vsync, unsigned hz, bool exclusive);   // device create
 int64_t PerfNow();                              // QueryPerformanceCounter
 
 // Better MTX's own per-frame work on the game thread, by section (frame statistics show the largest of each).
-enum PerfSection { kPerfUi, kPerfSideFill, kPerfFrameEnd, kPerfPad, kPerfWatchdog, kPerfF9, kPerfWorld, kPerfSections };
+enum PerfSection { kPerfUi, kPerfSideFill, kPerfFrameEnd, kPerfPad, kPerfWatchdog, kPerfF9, kPerfWorld, kPerfBlur, kPerfSections };
 void PerfAddOwn(int section, int64_t ticks);
 void PerfAddAudioWait(int64_t ticks);           // game thread: time a sound call waited for the speaker mixer
 

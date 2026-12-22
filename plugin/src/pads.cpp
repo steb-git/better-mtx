@@ -24,6 +24,17 @@
 
 namespace {
 
+// Gyro steering: the direction of "up" as the controller sees it, kept from its motion sensors. The gyro turns it
+// sample by sample (fast, smooth); the accelerometer, which measures up directly but jitters with every hand
+// movement, slowly pulls it back so it never drifts. The tilt is the angle of that up direction sideways.
+struct Motion {
+    bool hasGyro = false, hasAccel = false;
+    bool on = false;                 // sensors switched on (only while GyroSteering is)
+    bool init = false;               // up direction known (first accelerometer sample)
+    float up[3] = {0, 1, 0};         // SDL axes: +X right, +Y top of the controller, +Z toward the player
+    Uint64 gyroNs = 0, accelNs = 0;  // last sample times
+};
+
 struct Physical {
     SDL_JoystickID id = 0;
     SDL_Gamepad* pad = nullptr;
@@ -33,7 +44,69 @@ struct Physical {
     DWORD lastInputTick = 0;      // GetTickCount of the last input (disconnect popup: was it in use?)
     HapticOutput haptic;
     bool triggerMotors = false;   // impulse triggers reported by SDL (Xbox One/Series)
+    Motion motion;
 };
+
+void Normalize(float v[3]) {
+    float n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (n > 1e-6f) { v[0] /= n; v[1] /= n; v[2] /= n; }
+}
+
+void MotionSample(Motion& m, const SDL_GamepadSensorEvent& ev) {
+    const Uint64 ts = ev.sensor_timestamp ? ev.sensor_timestamp : ev.timestamp;
+    auto step = [&](Uint64& last) {   // seconds since this sensor's previous sample (0 on the first / after a gap)
+        float dt = last && ts > last ? (float)((ts - last) * 1e-9) : 0.0f;
+        last = ts;
+        return dt > 0.1f ? 0.0f : dt;
+    };
+    if (ev.sensor == SDL_SENSOR_ACCEL) {
+        float a[3] = {ev.data[0], ev.data[1], ev.data[2]};   // m/s^2, at rest = 9.8 pointing up
+        const float n = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+        const float dt = step(m.accelNs);
+        if (n < 2.0f) return;   // dropped / thrown: no usable direction
+        for (float& v : a) v /= n;
+        if (!m.init) { std::copy(a, a + 3, m.up); m.init = true; return; }
+        // Shaking (more or less than 1 g) says little about up: trust such samples less. With a gyro the
+        // accelerometer only corrects drift (about half a second); without one it is all we have (light smoothing).
+        const float trust = std::clamp(1.0f - std::fabs(n / SDL_STANDARD_GRAVITY - 1.0f) * 2.5f, 0.0f, 1.0f);
+        const float tau = m.hasGyro ? 0.5f : 0.08f;
+        const float k = dt / (tau + dt) * trust;
+        for (int i = 0; i < 3; ++i) m.up[i] += (a[i] - m.up[i]) * k;
+        Normalize(m.up);
+    } else if (ev.sensor == SDL_SENSOR_GYRO) {
+        const float dt = step(m.gyroNs);
+        if (!m.init || dt <= 0) return;
+        // rad/s around the controller's own axes. A direction fixed in the room, seen from the turning controller,
+        // turns the other way: d(up)/dt = -w x up.
+        const float* w = ev.data;
+        const float* u = m.up;
+        const float c[3] = {w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]};
+        for (int i = 0; i < 3; ++i) m.up[i] -= c[i] * dt;
+        Normalize(m.up);
+    }
+}
+
+// Degrees the controller is turned like a steering wheel: + = right side down. Independent of how far it is
+// tipped toward or away from the player.
+float MotionTilt(const Motion& m) {
+    return std::atan2(-m.up[0], std::sqrt(m.up[1] * m.up[1] + m.up[2] * m.up[2])) * 57.29578f;
+}
+
+// Sensors on while gyro steering is (the controller sends them only then; less radio traffic and battery).
+void MotionSync(Physical& ph) {
+    Motion& m = ph.motion;
+    const bool want = g_cfg.gyroSteering && m.hasAccel;
+    if (want == m.on) return;
+    bool ok = SDL_SetGamepadSensorEnabled(ph.pad, SDL_SENSOR_ACCEL, want);
+    if (m.hasGyro) ok = SDL_SetGamepadSensorEnabled(ph.pad, SDL_SENSOR_GYRO, want) && ok;
+    if (want && !ok) Log("gyro steering: could not switch on the motion sensors of %s: %s", SDL_GetGamepadName(ph.pad), SDL_GetError());
+    m.on = want;
+    m.init = false;
+    m.gyroNs = m.accelNs = 0;
+    if (want) Log("gyro steering: motion sensors on for %s (gyro %.0f Hz, accelerometer %.0f Hz)", SDL_GetGamepadName(ph.pad),
+                  m.hasGyro ? SDL_GetGamepadSensorDataRate(ph.pad, SDL_SENSOR_GYRO) : 0.0f,
+                  SDL_GetGamepadSensorDataRate(ph.pad, SDL_SENSOR_ACCEL));
+}
 
 std::mutex g_mutex;                     // guards g_players and g_rumble
 PadState g_players[kMaxPlayers];
@@ -96,6 +169,7 @@ PadState Read(Physical& ph) {
         if (SDL_GetGamepadButton(p, m.b)) s.buttons |= 1u << m.v;
     if (s.lt > g_cfg.triggerThreshold) s.buttons |= 1u << VBTN_LT;
     if (s.rt > g_cfg.triggerThreshold) s.buttons |= 1u << VBTN_RT;
+    if (ph.motion.on && ph.motion.init) { s.tiltValid = true; s.tilt = MotionTilt(ph.motion); }
     return s;
 }
 
@@ -156,6 +230,10 @@ void ThreadMain() {
                                         ? "yes" : "no (SDL found no motors on this controller / connection)");
                 if (ph.kind == PadKind::Xbox)
                     Log("  impulse triggers: %s", ph.triggerMotors ? "yes" : "no (this controller or connection has none): big motor instead");
+                ph.motion.hasGyro = SDL_GamepadHasSensor(ph.pad, SDL_SENSOR_GYRO);
+                ph.motion.hasAccel = SDL_GamepadHasSensor(ph.pad, SDL_SENSOR_ACCEL);
+                Log("  motion sensors: gyro %s, accelerometer %s%s", ph.motion.hasGyro ? "yes" : "no", ph.motion.hasAccel ? "yes" : "no",
+                    ph.motion.hasAccel ? "" : " (no gyro steering on this controller)");
                 phys.push_back(ph);
             } else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {
                 for (size_t i = 0; i < phys.size(); ++i)
@@ -173,11 +251,15 @@ void ThreadMain() {
                         }
                         break;
                     }
+            } else if (e.type == SDL_EVENT_GAMEPAD_SENSOR_UPDATE) {
+                for (auto& ph : phys)
+                    if (ph.id == e.gsensor.which) { if (ph.motion.on) MotionSample(ph.motion, e.gsensor); break; }
             }
         }
 
         Uint64 now = SDL_GetTicks();
         for (auto& ph : phys) {
+            MotionSync(ph);   // Steering switched in the settings menu: sensors on / off
             ph.state = Read(ph);
             if (Active(ph.state)) { ph.lastActive = now; ph.lastInputTick = GetTickCount(); }
         }
@@ -266,6 +348,16 @@ void ThreadMain() {
                 // is only a fallback: it depends on the SFX volume and can come from other bikes.
                 in.onBike = TerrainHookActive() ? terrain.valid : engine.running;
                 in.revs = engine.revs;
+                {   // every 5 s while riding with gyro steering: the tilt range used (for tuning GyroAngle)
+                    static float lo = 1e9f, hi = -1e9f; static DWORD lastLog;
+                    if (in.onBike && ph.state.tiltValid) { lo = std::min(lo, ph.state.tilt); hi = std::max(hi, ph.state.tilt); }
+                    if (GetTickCount() - lastLog > 5000) {
+                        if (hi >= lo) Log("gyro steering: tilt %.1f..%.1f deg (now %.1f) -> steer %.2f..%.2f (sensitivity %d = full lock at %.0f deg, deadzone %.0f)",
+                                          lo, hi, ph.state.tilt, GyroSteerValue(lo), GyroSteerValue(hi), g_cfg.gyroSensitivity,
+                                          GyroFullLockAngle(g_cfg.gyroSensitivity), g_cfg.gyroDeadzone);
+                        lo = 1e9f; hi = -1e9f; lastLog = GetTickCount();
+                    }
+                }
                 if (terrain.valid) {
                     in.terrainValid = true;
                     in.speed = std::fabs(terrain.speed);
@@ -325,6 +417,13 @@ void PadsSetGameRumble(int player, float heavy, float light) {
 }
 
 int PadsVirtualCount() { return g_cfg.splitPlayers ? kMaxPlayers : 1; }
+
+float GyroSteerValue(float tilt) {
+    const float dz = std::max(0.0f, g_cfg.gyroDeadzone);
+    const float full = std::max(dz + 1.0f, GyroFullLockAngle(g_cfg.gyroSensitivity));
+    const float v = std::clamp((std::fabs(tilt) - dz) / (full - dz), 0.0f, 1.0f);
+    return tilt < 0 ? -v : v;
+}
 
 PadsLost PadsLastLost() { return {g_lostSeq.load(), g_lostActive.load()}; }
 int PadsConnectedCount() { return g_test.on ? 1 : (int)g_connected; }

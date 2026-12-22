@@ -103,6 +103,19 @@ Opt g_opts[] = {
     {"trigger_point", 10, [] { return std::clamp((int)std::lround(g_edit.triggerThreshold * 20.0f) - 1, 0, 9); },
      [](int v) { g_edit.triggerThreshold = (v + 1) * 0.05f; }},
     {"analog_triggers", 2, [] { return g_edit.analogTriggers ? 1 : 0; }, [](int v) { g_edit.analogTriggers = v != 0; }},
+    {"steering", 2, [] { return g_edit.gyroSteering ? 1 : 0; }, [](int v) { g_edit.gyroSteering = v != 0; }},
+    {"gyro_sensitivity", 10, [] { return std::clamp(g_edit.gyroSensitivity - 1, 0, 9); },   // 1..10
+     [](int v) { g_edit.gyroSensitivity = v + 1; }},
+    // Camera
+    {"field_of_view", 9, [] { return std::clamp(g_edit.fovOffset / 5 + 2, 0, 8); }, [](int v) { g_edit.fovOffset = (v - 2) * 5; }},
+    {"extra_cameras", 2, [] { return g_edit.extraCameras ? 1 : 0; }, [](int v) { g_edit.extraCameras = v != 0; }},
+    // Advanced Display: on / off; the ini keeps the levels (SpeedBlur 1-3, SoftShadows 1-2) for whoever wants them
+    {"speed_blur", 2, [] { return g_edit.speedBlur > 0 ? 1 : 0; },
+     [](int v) { g_edit.speedBlur = v ? (g_edit.speedBlur > 0 ? g_edit.speedBlur : 2) : 0; }},
+    {"soft_shadows", 2, [] { return g_edit.softShadows > 0 ? 1 : 0; },
+     [](int v) { g_edit.softShadows = v ? (g_edit.softShadows > 0 ? g_edit.softShadows : 1) : 0; }},
+    {"smooth_edges", 2, [] { return g_edit.smoothEdges ? 1 : 0; }, [](int v) { g_edit.smoothEdges = v != 0; }},
+    {"vignette", 4, [] { return std::clamp(g_edit.vignette, 0, 3); }, [](int v) { g_edit.vignette = v; }},
     // Vibration
     {"game_rumble", 16, [] { return PctGet(g_edit.rumble, g_edit.rumbleScale); }, [](int v) { PctSet(v, g_edit.rumble, g_edit.rumbleScale); }},
     {"engine_buzz", 16, [] { return PctGet(g_edit.engineRumble, g_edit.engineRumbleScale); },
@@ -196,13 +209,25 @@ bool __cdecl MTXE_SetOption(void* params, void* /*script*/) {
 static bool g_menuOpen = false;
 static DWORD g_menuClosedAt = 0;
 
+// Every menu change applies what was changed (user 2026-12-21: "make sure all the settings are applied instantly
+// after pressing done or quitting"): Done / Back to another page, Start to the pause menu, the menus closed. Before,
+// moving between our own pages kept the changes pending (a list of page titles, out of date after the rename).
+static bool g_exiting = false;
 void SettingsMenuTitle(const std::string& title) {
     g_menuOpen = !title.empty();
-    if (!g_menuOpen) { g_menuClosedAt = GetTickCount(); return; }
-    static const char* kPages[] = {BMTX_NAME, "Display", "Controls", "Vibration", "Xbox Controller", "DualShock 4", "DualSense"};
-    for (const char* p : kPages)
-        if (title == p) return;
-    if (g_dirty) { Log("settings menu: left for '%s', applying", title.c_str()); MTXE_ApplySettings(nullptr, nullptr); }
+    if (!g_menuOpen) g_menuClosedAt = GetTickCount();
+    if (g_dirty) {
+        Log("settings menu: page left for '%s', applying", g_menuOpen ? title.c_str() : "(menus closed)");
+        MTXE_ApplySettings(nullptr, nullptr);
+    }
+}
+
+// The game closing with changes still pending (closed from a settings page): saved, nothing switched on or off.
+void SettingsExit() {
+    if (!g_ready || !g_dirty) return;
+    g_exiting = true;
+    Log("settings menu: game closing, saving the changes");
+    MTXE_ApplySettings(nullptr, nullptr);
 }
 
 void SettingsPoll() {
@@ -214,33 +239,46 @@ void SettingsPoll() {
 
 // Called by mtxe_create_menu: a page was left (Done or Back). Apply and save what changed.
 bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
-    PadsSetLedPreview(PadKind::DualShock4, 0xFFFFFFFFu);   // colour previews end with the page
-    PadsSetLedPreview(PadKind::DualSense, 0xFFFFFFFFu);
+    if (!g_exiting) {
+        PadsSetLedPreview(PadKind::DualShock4, 0xFFFFFFFFu);   // colour previews end with the page
+        PadsSetLedPreview(PadKind::DualSense, 0xFFFFFFFFu);
+    }
     if (!g_ready || !g_dirty) return true;
     const Config& e = g_edit;
     Config& c = g_cfg;
     int changed = 0;
+    const bool live = !g_exiting;   // closing: only take the values over and save (no window, sound or controller changes)
     auto set = [&](auto& dst, const auto& src) { if (dst != src) { dst = src; ++changed; } };
     // Display
     set(c.uiKeep43, e.uiKeep43);
     bool discordWas = c.discordEnable;
     set(c.discordEnable, e.discordEnable);
-    if (c.discordEnable != discordWas) { if (c.discordEnable) DiscordStart(); DiscordSetEnabled(c.discordEnable); }
+    if (live && c.discordEnable != discordWas) { if (c.discordEnable) DiscordStart(); DiscordSetEnabled(c.discordEnable); }
     std::string windowWas = c.windowMode, promptsWas = c.buttonPrompts;
     set(c.windowMode, e.windowMode);
-    if (c.windowMode != windowWas) DisplaySetMode(c.windowMode);   // a window move now, or a reset next frame
+    if (live && c.windowMode != windowWas) DisplaySetMode(c.windowMode);   // a window move now, or a reset next frame
     set(c.windowSize, e.windowSize);
-    DisplaySetWindowSize(c.windowSize);
+    if (live) DisplaySetWindowSize(c.windowSize);
     set(c.buttonPrompts, e.buttonPrompts);
-    if (c.buttonPrompts != promptsWas) ApplyButtonPrompts();       // icons <-> key names; the font follows
+    if (live && c.buttonPrompts != promptsWas) ApplyButtonPrompts();       // icons <-> key names; the font follows
+    set(c.skipIntro, e.skipIntro);   // used at the next start (was missing until 1.5: the switch never saved)
     // Controls
     std::string layoutWas = c.layout;
     set(c.layout, e.layout);
-    if (c.layout != layoutWas) ApplyLayout();
+    if (live && c.layout != layoutWas) ApplyLayout();
     set(c.splitPlayers, e.splitPlayers);   // read live by the controller thread and the pad hook
     set(c.stickDeadzone, e.stickDeadzone);
     set(c.triggerThreshold, e.triggerThreshold);
     set(c.analogTriggers, e.analogTriggers);
+    set(c.gyroSteering, e.gyroSteering);   // the controller thread switches the motion sensors to match
+    set(c.gyroSensitivity, e.gyroSensitivity);
+    // Camera (read live by camera.cpp)
+    set(c.fovOffset, e.fovOffset);
+    set(c.extraCameras, e.extraCameras);
+    set(c.speedBlur, e.speedBlur);   // read live by ride_blur.cpp
+    set(c.softShadows, e.softShadows);   // read live by shadows.cpp
+    set(c.smoothEdges, e.smoothEdges);   // read live by photo_fx.cpp
+    set(c.vignette, e.vignette);         // read live by vignette.cpp
     // Vibration
     set(c.rumble, e.rumble); set(c.rumbleScale, e.rumbleScale);
     set(c.engineRumble, e.engineRumble); set(c.engineRumbleScale, e.engineRumbleScale);
@@ -249,7 +287,7 @@ bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
     set(c.brakeGrind, e.brakeGrind);
     // Xbox
     set(c.triggerRumble, e.triggerRumble); set(c.triggerRumbleScale, e.triggerRumbleScale);
-    PadsApplyTriggerSetting();   // turned on: the controller thread may need other input backends
+    if (live) PadsApplyTriggerSetting();   // turned on: the controller thread may need other input backends
     set(c.xboxEngineTriggers, e.xboxEngineTriggers);
     set(c.xboxTerrainTriggers, e.xboxTerrainTriggers);
     set(c.xboxLandingTriggers, e.xboxLandingTriggers);
@@ -259,7 +297,7 @@ bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
     set(c.lightbarBikeColor, e.lightbarBikeColor);
     bool speakerWas = c.speakerEnable;
     set(c.speakerEnable, e.speakerEnable);
-    if (c.speakerEnable != speakerWas) { if (c.speakerEnable) SpeakerStart(); else SpeakerStop(); }
+    if (live && c.speakerEnable != speakerWas) { if (c.speakerEnable) SpeakerStart(); else SpeakerStop(); }
     set(c.speakerVolume, e.speakerVolume);
     set(c.speakerUI, e.speakerUI);
     set(c.speakerEngine, e.speakerEngine);

@@ -20,10 +20,13 @@
 #include <string>
 
 #include "config.h"
+#include "test.h"
 #include "log.h"
 #include "names.h"
 #include "patches.h"
 #include "settings_menu.h"
+
+bool PhotoActive();   // photo_mode.h (not included: its headers define small)
 
 namespace {
 
@@ -145,7 +148,9 @@ bool Send(int op, const std::string& json) {
     return WriteFile(g_pipe, f.data(), (DWORD)f.size(), &n, nullptr) && n == f.size();
 }
 
-// Reads and discards whatever Discord sent (replies, events), without blocking. False = pipe gone.
+// Reads whatever Discord sent (replies, events), without blocking; logs a refused status (an ERROR event: it
+// was silently dropped before) and the first accepted one. False = pipe gone.
+bool g_ackLogged = false;
 bool Drain(std::string* first = nullptr) {
     for (;;) {
         DWORD avail = 0;
@@ -161,6 +166,12 @@ bool Drain(std::string* first = nullptr) {
             got += n;
         }
         if (first && first->empty()) *first = body.substr(0, 200);
+        if (body.find("\"evt\":\"ERROR\"") != std::string::npos) {
+            Log("discord: Discord refused the status: %s", body.substr(0, 300).c_str());
+        } else if (!g_ackLogged && body.find("\"cmd\":\"SET_ACTIVITY\"") != std::string::npos) {
+            g_ackLogged = true;
+            Log("discord: Discord accepted the status (if friends don't see it: Discord's Activity Privacy settings)");
+        }
         if (hdr[0] == 2) return false;   // CLOSE (e.g. unknown application ID): the reason is in the body
     }
 }
@@ -228,11 +239,12 @@ DWORD WINAPI DiscordThread(void*) {
             activity = "{\"details\":\"" + Esc(details) + "\"";
             if (!state.empty()) activity += ",\"state\":\"" + Esc(state) + "\"";
             if (since) activity += ",\"timestamps\":{\"start\":" + std::to_string(since) + "}";
-            // hover text only on the logo: rider and bike ("James Stewart · Kawasaki 450cc"); the small icon has none
+            // hover text: the logo has rider and bike ("James Stewart · Kawasaki 450cc"), the small icon the mod's
+            // name and version ("Better MTX v1.5.0")
             const bool small = g_cfg.discordSmallIcons && !icon.empty();
             activity += ",\"assets\":{\"large_image\":\"logo\",\"large_text\":\"" +
                         Esc(tooltip.empty() ? std::string("MTX Mototrax") : tooltip) + "\"";
-            if (small) activity += ",\"small_image\":\"" + Esc(icon) + "\"";
+            if (small) activity += ",\"small_image\":\"" + Esc(icon) + "\",\"small_text\":\"" BMTX_NAME " v" MTXE_VERSION "\"";
             activity += "}}";
         } else {
             activity = "null";
@@ -456,7 +468,9 @@ void DiscordPoll() {
     // Small icon: what the player is doing; a menu over the game (pause, results) shows as paused.
     auto TitleHas = [](const char* w) { return g_menuTitle.find(w) != std::string::npos; };
     std::string icon, iconText;
-    if (TitleHas("PDA")) { icon = "pda"; iconText = "Career PDA"; }
+    const bool photo = m && !menus && PhotoActive();   // photo mode (from the pause menu): its own icon and line
+    if (photo) { icon = "photo"; iconText = "Photo Mode"; }
+    else if (TitleHas("PDA")) { icon = "pda"; iconText = "Career PDA"; }
     else if (menus || (paddock && !g_menuTitle.empty())) {
         if (TitleHas("Option") || TitleHas(BMTX_NAME) || TitleHas("MTX Enhanced")) { icon = "options"; iconText = "Options"; }
         else if (TitleHas("CAREER") || TitleHas("Career")) { icon = "career"; iconText = "Career"; }
@@ -513,7 +527,8 @@ void DiscordPoll() {
                 pos += " \xC2\xB7 Lap " + std::to_string(std::clamp(rr.lap, 1, rr.laps)) + "/" + std::to_string(rr.laps);
             state += (state.empty() ? "" : " \xC2\xB7 ") + pos;
         }
-        if (!g_menuTitle.empty()) state += (state.empty() ? "" : " \xC2\xB7 ") + g_menuTitle;   // "Paused", results ...
+        const std::string over = photo ? std::string("Photo Mode") : g_menuTitle;   // "Paused", results ...
+        if (!over.empty()) state += (state.empty() ? "" : " \xC2\xB7 ") + over;
     }
 
     // Timer: restarts with a new place (menus, paddock, a track) and when a race starts (race time).
@@ -526,6 +541,11 @@ void DiscordPoll() {
     g_details = details;
     g_state = state;
     g_tooltip = tooltip;
+    static std::string testSeen;
+    if (g_test.on && testSeen != details + "|" + state + "|" + icon) {   // background tests send nothing
+        testSeen = details + "|" + state + "|" + icon;
+        Log("discord (test, not sent): %s | %s | icon %s", details.c_str(), state.c_str(), icon.c_str());
+    }
     g_icon = icon;
     g_iconText = iconText;
 }

@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
@@ -209,18 +210,20 @@ static void LoadV1() {
     g_cfg.speakerUI = ReadF("Speaker", "MenuSounds", 0.8f);
     g_cfg.speakerEngine = ReadF("Speaker", "Engine", 0.6f);
     ReadPS2Map("Mapping");
-    g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 100);
-    g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 100);
+    g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 135);
+    g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 110);
 }
 
 static void LoadV2() {
     g_cfg.windowMode = Lower(ReadStr("Display", "WindowMode", "windowed"));
     g_cfg.windowSize = Lower(ReadStr("Display", "WindowSize", "fit"));
-    g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 100);
-    g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 100);
+    g_cfg.gameBrightness = ReadI("Display", "GameBrightness", 135);
+    g_cfg.uiBrightness = ReadI("Display", "UIBrightness", 110);
     g_cfg.buttonPrompts = Lower(ReadStr("Display", "ButtonPrompts", "auto"));
     g_cfg.uiKeep43 = ReadB("Display", "UI4x3", true);
     g_cfg.skipIntro = ReadB("Display", "SkipIntro", false);
+    g_cfg.smoothEdges = ReadB("Display", "SmoothEdges", true);
+    g_cfg.vignette = std::clamp(ReadI("Display", "Vignette", 0), 0, 3);
     g_cfg.tracePad = ReadI("Debug", "TracePad", 0);                             // not written to the ini
     if (!g_cfg.tracePad) {   // or a BetterMTX-trace.txt next to the game (seconds inside, default 20): no settings save drops it
         if (FILE* t = nullptr; fopen_s(&t, (g_cfg.gameDir + "\\" BMTX_FILE "-trace.txt").c_str(), "r") == 0 && t) {
@@ -237,6 +240,14 @@ static void LoadV2() {
     g_cfg.stickDeadzone = ReadF("Controls", "StickDeadzone", 0.12f);
     g_cfg.triggerThreshold = ReadF("Controls", "TriggerThreshold", 0.20f);
     g_cfg.analogTriggers = ReadB("Controls", "AnalogTriggers", true);
+    g_cfg.gyroSteering = Lower(ReadStr("Controls", "Steering", "stick")) == "gyro";
+    // GyroSensitivity 1..10 (a 1.5 test build wrote GyroAngle in degrees instead: converted to the nearest step)
+    if (ReadStr("Controls", "GyroSensitivity", "?") == "?" && ReadStr("Controls", "GyroAngle", "?") != "?")
+        g_cfg.gyroSensitivity = (int)std::lround((65.0f - ReadF("Controls", "GyroAngle", 35.0f)) / 5.0f);
+    else
+        g_cfg.gyroSensitivity = ReadI("Controls", "GyroSensitivity", 6);
+    g_cfg.gyroSensitivity = std::clamp(g_cfg.gyroSensitivity, 1, 10);
+    g_cfg.gyroDeadzone = std::clamp(ReadF("Controls", "GyroDeadzone", 3.0f), 0.0f, 20.0f);
     ReadPS2Map("PS2Layout");
 
     g_cfg.rumble = ReadB("Vibration", "Rumble", true);
@@ -274,6 +285,11 @@ static void LoadV2() {
     g_cfg.ds5SpeakerPreGain = ReadI("DualSense", "SpeakerPreGain", 4);   // not written to the ini
     g_cfg.ds5SpeakerKbps = ReadI("DualSense", "SpeakerKbps", 160);   // not written to the ini
 
+    g_cfg.fovOffset = std::clamp(ReadI("Camera", "FieldOfView", 0), -10, 30);
+    g_cfg.extraCameras = ReadB("Camera", "ExtraCameras", true);
+    g_cfg.speedBlur = std::clamp(ReadI("Camera", "SpeedBlur", 2), 0, 3);
+    g_cfg.softShadows = std::clamp(ReadI("Camera", "SoftShadows", 1), 0, 2);
+
     g_cfg.discordEnable = ReadB("Discord", "Enable", true);
     g_cfg.discordAppId = ReadStr("Discord", "ApplicationID", kDiscordAppId);
     if (g_cfg.discordAppId.empty()) g_cfg.discordAppId = kDiscordAppId;
@@ -289,7 +305,7 @@ static std::string Hex(unsigned v) { char b[16]; std::snprintf(b, sizeof b, "%06
 static bool WriteIni(const Config& c = g_cfg) {
     std::string s =
         "; " BMTX_NAME " settings. 1 = on, 0 = off. Delete this file to get the defaults back.\n"
-        "; Easiest: change them in the game, Options > " BMTX_NAME " (saved here straight away).\n"
+        "; Easiest: change them in the game, Options > " BMTX_NAME " Options (saved here straight away).\n"
         "; Edits made here take effect the next time you start the game.\n"
         "[" BMTX_FILE "]\nVersion=9\n\n"
         "[Display]\n"
@@ -310,7 +326,21 @@ static bool WriteIni(const Config& c = g_cfg) {
         ";     full-screen backgrounds still fill it); 0 = stretched to the whole width like the original\n"
         "UI4x3=" + B(c.uiKeep43) + "\n"
         "; 1 = skip the logo and intro movies when the game starts (straight to the main menu)\n"
-        "SkipIntro=" + B(c.skipIntro) + "\n\n"
+        "SkipIntro=" + B(c.skipIntro) + "\n"
+        "; 1 = smooth the jagged edges of the 3D world (anti-aliasing; menus and text stay sharp)\n"
+        "SmoothEdges=" + B(c.smoothEdges) + "\n"
+        "; Darker edges while riding, for a focused look: 0 off, 1 sides, 2 top (as in GTA VI), 3 both\n"
+        "Vignette=" + std::to_string(c.vignette) + "\n\n"
+        "[Camera]\n"
+        "; Field of view of the riding cameras: degrees added to the game's own (-10 to 30, 0 = original)\n"
+        "FieldOfView=" + std::to_string(c.fovOffset) + "\n"
+        "; 1 = Select (change camera) also goes through extra distances: close, far and high chase cameras\n"
+        "ExtraCameras=" + B(c.extraCameras) + "\n"
+        "; Speed blur while riding: the world streaks past with your speed, the rider stays sharp\n"
+        "; (0 = off, 1 = low, 2 = medium, 3 = high)\n"
+        "SpeedBlur=" + std::to_string(c.speedBlur) + "\n"
+        "; Soft edges on the rider's shadow instead of the blocky original (0 = off, 1 = soft, 2 = softer)\n"
+        "SoftShadows=" + std::to_string(c.softShadows) + "\n\n"
         "; ---------------- All controllers ----------------\n"
         "[Controls]\n"
         "; triggers = RT gas, LT brake/reverse, A/Cross compress, B/Circle trick 1, Y/Triangle trick 2,\n"
@@ -327,7 +357,14 @@ static bool WriteIni(const Config& c = g_cfg) {
         "TriggerThreshold=" + F(c.triggerThreshold) + "\n"
         "; Part throttle and braking: how far you pull the gas / brake trigger sets how much (light = gentle, full\n"
         ";     near the end of the travel; also lowers top speed). 0 = any pull past TriggerThreshold is full, like a button\n"
-        "AnalogTriggers=" + B(c.analogTriggers) + "\n\n"
+        "AnalogTriggers=" + B(c.analogTriggers) + "\n"
+        "; stick = steer with the left stick; gyro = also steer by turning the controller like a steering wheel\n"
+        ";     (DualShock 4, DualSense and other controllers with motion sensors; the stick keeps working too)\n"
+        "Steering=" + std::string(c.gyroSteering ? "gyro" : "stick") + "\n"
+        "; Gyro sensitivity 1-10: higher = less turning for full lock (1 = 60 degrees, 6 = 35, 10 = 15)\n"
+        "GyroSensitivity=" + std::to_string(c.gyroSensitivity) + "\n"
+        "; Degrees around level that do nothing (small wobbles of your hands)\n"
+        "GyroDeadzone=" + std::to_string((int)std::lround(c.gyroDeadzone)) + "\n\n"
         "[Vibration]\n"
         "; Grip motors: crashes, landings and other game rumble\n"
         "Rumble=" + B(c.rumble) + "\n"
@@ -447,8 +484,12 @@ SettingsResult LoadConfig(const std::string& gameDir) {
     // A current file from before the rename ([MTXEnhanced] section): same values, rewritten under the new name.
     if (result == SettingsResult::Existing && ReadI(BMTX_FILE, "Version", 0) == 0 && WriteIni())
         Log("config: settings file renamed to " BMTX_FILE ".ini, values kept");
-    // 1.3.2 added [Display] SkipIntro to version 9 files: list it (values kept, nothing else changes).
-    else if (result == SettingsResult::Existing && ReadStr("Display", "SkipIntro", "?") == "?" && WriteIni())
+    // 1.3.2 added [Display] SkipIntro, 1.5 [Controls] Steering / Gyro* and [Camera] to version 9 files: list them
+    // (values kept, nothing else changes).
+    else if (result == SettingsResult::Existing &&
+             (ReadStr("Display", "SkipIntro", "?") == "?" || ReadStr("Controls", "Steering", "?") == "?" ||
+              ReadStr("Controls", "GyroSensitivity", "?") == "?" || ReadStr("Camera", "FieldOfView", "?") == "?") &&
+             WriteIni())
         Log("config: added the new options to " BMTX_FILE ".ini, values kept");
     ApplyLayout();
     for (int a = 0; a < ActionCount; ++a) g_cfg.codes[a] = CodeForControl(kDefaults[a]);

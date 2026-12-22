@@ -15,6 +15,7 @@
 #include "keys.h"
 #include "log.h"
 #include "pads.h"
+#include "photo_mode.h"
 
 namespace {
 
@@ -64,6 +65,8 @@ bool AnyPadButton() {
 }  // namespace
 
 void UnplugPoll() {
+    // photo mode: the popup's reconnect path unpauses the game when there is no HUD (always, behind the pause menu)
+    if (PhotoBlocksInput()) return;
     DWORD now = GetTickCount();
     bool key = AnyKeyDown();
     if (key) g_lastKbm = now;

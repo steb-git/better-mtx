@@ -1,6 +1,7 @@
 // Better MTX setup (until 1.2.0 "MTX Enhanced"): installs the plugin files and patches the player's own
 // MTX Mototrax copy. Replaces an MTX Enhanced install (MTXEnhanced.asi; its settings are taken over).
-//   BetterMTX-Setup.exe [install|uninstall] [game folder] [/quiet] [/noreg /noshortcuts (testing)]
+//   BetterMTX-Setup.exe [install|uninstall] [game folder] [/quiet] [/disc:<iso> ...] [/noreg /noshortcuts (testing)]
+//   /disc:<iso>: add the console extras from this disc image of MTX Mototrax for PS2, Xbox or PSP (psp_import.h)
 // Patches (each verified by SHA-256, original kept as *.mtxe-backup):
 //   MTX.exe  -> Large Address Aware flag (+ PE checksum)                 (any build; flag is generic)
 //   qb.pre   -> brighter menu palette (MotoxGenericVmenu.qb colours x1.33, only if that script is the 2004 one)
@@ -22,6 +23,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -37,7 +39,7 @@ void Log(const char*, ...) {}
 
 namespace {
 
-const char* kVersion = "1.4.0";
+const char* kVersion = "1.5.0";
 const char* kExeOrig = "01fe3db57a64097185fb8991954ef8021971a8d74bd2e259e35869dd126abd21";
 const char* kExeLaa = "36dafab235753363b4746626e42cbda0402ddca3977cb2ccd97482af8c29bf20";
 const char* kQbOrig = "a8700d598a024f792a72c5b004684cd2189eea20f25304b17e83478f556ea3be";
@@ -45,8 +47,21 @@ const char* kQbBright = "8c764866158f01276da1d28f9828df5565d69a54e9ec64ef42944a4
 const char* kQbFull = "b8a1474b9b131625a53a5c6ca2963b0f527c80322af090b4c4eb1580002d0d44";     // + brightness sliders (1.1)
 // The retail 2004 data (compressed archive; the v0.1 community data above is a rebuilt copy).
 const char* kQbRetail = "a4b258867eb4ff6950d3b3a4156388c519828996e0ba7a795370cfca6e15c189";
-const char* kQbRetailFull = "f662254d89670311365a2ae106ae2289a2a34d480ef4e22d895836b0e0c4f6d0";   // retail + all (1.3.2: Skip Intro)
-const char* kQbFull2 = "a1d3235f8eccad4744c8114e532195d0bb75c122c13d8927cda149fbe862ec6d";    // + Better MTX settings page (1.3.2: Skip Intro)
+const char* kQbRetailFull = "3df85d606797eedf41da7bec2e05b16002a38b505e7566342ae34dcdd51a2be9";   // retail + all (1.5: Camera page, Photo Mode pages)
+const char* kQbFull2 = "b48d99760acd285e04745e44cb5f7d06c10d50905a6f85442db456cf192a0caf";    // + Better MTX settings page (1.5: Camera page, Photo Mode pages)
+// 1.4.1 / 1.5.0 test build results (Steering, Gyro Sensitivity; uninstall knows them as ours; install updates the page)
+const char* kQbFull2V141 = "641a603c4dd39e834d33ef6c19be99a4e37645cd66cdec6efdcfe8301df0001f";
+const char* kQbRetailFullV141 = "7ea0317906a9ce0ce94fd7c86e0fc5c68eef0e5b7eae42ad3b82e5f41d79c265";
+// 1.5.0 test build with the first photo mode (pause menu item only)
+const char* kQbFull2V150t = "fbd1e0e850cc0b61905a891fd11c29e91163efa97acc0444dfb682e540f79c72";
+const char* kQbRetailFullV150t = "a6d47add60eeb76fb4b1d7cf56a3af78ba48a95ada71a48b18782bd4066d65a1";
+const char* kQbFull2V150t2 = "4b2ab4061d820b9d58f1e6109d61781463861e27b7640df7c28a70bee89f39cf";   // 1.5 test build 2
+const char* kQbRetailFullV150t2 = "28f8437f715af57b2cf4a6ba9fa501c8f931825ed326c7be3e09f9d934a7cdb8";
+const char* kQbFull2V150t3 = "ed6d8332017bf7c5f8fc5b20f39e719da408b4f91c63cbe97adba3c0d45a8241";   // 1.5 test build 3
+const char* kQbRetailFullV150t3 = "257e3bb1df8bd7f9ceb8aa3ca10f56d887c5f1c644ea019226ea9d4e3f2d903a";
+// 1.3.2 / 1.4.0 results (uninstall knows them as ours; install updates the page)
+const char* kQbFull2V14 = "a1d3235f8eccad4744c8114e532195d0bb75c122c13d8927cda149fbe862ec6d";
+const char* kQbRetailFullV14 = "f662254d89670311365a2ae106ae2289a2a34d480ef4e22d895836b0e0c4f6d0";
 // 1.3.0 / 1.3.1 results (uninstall knows them as ours; install updates the page)
 const char* kQbFull2V13 = "974ccf6c90e026c1a772b6a50a8dae08731ae3b799fab2f3ef9ced8154889cc9";
 const char* kQbRetailFullV13 = "b2221f149313a26c5a0d21d4c262774baaee77be67823604a7a43c9c91a2ffec";
@@ -210,11 +225,11 @@ void Print(bool error, std::string t) {
         colour = C_WARN; word = "warn";
     } else if (Has(t, "already") || Has(t, " kept") || Has(t, "present") || Has(t, "left in place") || Has(t, "original 2004")) {
         colour = C_DIM; word = "ok";
-    } else if (t.rfind("window mode:", 0) == 0) {
+    } else if (t.rfind("window mode:", 0) == 0 || Has(t, "only on the PSP disc")) {
         colour = C_INFO; word = "note";
     }
     std::string label, text = t;
-    for (const char* l : {"MTX.exe", "qb.pre", "widescreen fix", "settings", "window mode", "shortcuts", "disc", "race tracks", "songs", "PSP extras", "PSP content"})
+    for (const char* l : {"MTX.exe", "qb.pre", "widescreen fix", "settings", "window mode", "shortcuts", "disc", "race tracks", "songs", "console extras"})
         if (t.rfind(std::string(l) + ": ", 0) == 0) { label = l; text = t.substr(label.size() + 2); }
     if (!label.empty()) {
         const bool same = label == g_lastLabel;
@@ -547,10 +562,11 @@ bool AddSettingsPage(Bytes& qb) {
     qb.swap(out);
     return true;
 }
-// The Options item: this version's, or the one from before the rename ("MTX Enhanced", 1.2.0 and earlier).
+// The Options item: this version's, or one from before the renames ("MTX Enhanced" until 1.2.0, "Better MTX" until 1.5).
 bool HasSettingsPage(const Bytes& qb) {
     return std::search(qb.begin(), qb.end(), kSettingsItem, kSettingsItem + sizeof kSettingsItem) != qb.end() ||
-           std::search(qb.begin(), qb.end(), kSettingsItemOld, kSettingsItemOld + sizeof kSettingsItemOld) != qb.end();
+           std::search(qb.begin(), qb.end(), kSettingsItemOld, kSettingsItemOld + sizeof kSettingsItemOld) != qb.end() ||
+           std::search(qb.begin(), qb.end(), kSettingsItemOld2, kSettingsItemOld2 + sizeof kSettingsItemOld2) != qb.end();
 }
 
 bool EndsWith(const std::string& name, const char* tail) {
@@ -748,7 +764,9 @@ void Restore(const std::string& path, const char* label, bool isExe) {
     if (!ours && ReadFileAll(path, cur)) {
         if (isExe) ours = ReadFileAll(bak, old) && IsOurExe(cur, old);
         else { std::string hc = Sha256(cur), mk = ReadMarker(path); ours = hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
-                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 || (!mk.empty() && hc == mk);
+                                                                hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 ||
+                                                                hc == kQbFull2V14 || hc == kQbRetailFullV14 || hc == kQbFull2V141 || hc == kQbRetailFullV141 ||
+                                                                hc == kQbFull2V150t || hc == kQbRetailFullV150t || hc == kQbFull2V150t2 || hc == kQbRetailFullV150t2 || hc == kQbFull2V150t3 || hc == kQbRetailFullV150t3 || (!mk.empty() && hc == mk);
                Bytes pm;
                if (!ours && ReadFileAll(PspMarker(path), pm) && std::string(pm.begin(), pm.end()) == hc) ours = true; }
     }
@@ -1008,7 +1026,7 @@ void PrepareSettings(const std::string& game) {
             else Say("  settings: could not write %s; the game creates it on first start", ini.c_str());
             return;
     }
-    Say("  window mode: %s (change it in the game: Options > " BMTX_NAME " > Display)", g_cfg.windowMode.c_str());
+    Say("  window mode: %s (change it in the game: Options > " BMTX_NAME " > Display > Advanced Display)", g_cfg.windowMode.c_str());
 }
 
 // A running program's exe can't be opened for writing.
@@ -1053,14 +1071,16 @@ std::string AskGameFolder() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string mode = "install", game, iso;
+    std::string mode = "install", game;
+    std::vector<std::string> isos;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (!_stricmp(a.c_str(), "install") || !_stricmp(a.c_str(), "uninstall")) mode = a;
         else if (!_stricmp(a.c_str(), "/quiet")) g_quiet = true;
         else if (!_stricmp(a.c_str(), "/noreg")) g_noReg = true;
         else if (!_stricmp(a.c_str(), "/noshortcuts")) g_noShortcuts = true;
-        else if (!_strnicmp(a.c_str(), "/psp:", 5)) iso = a.substr(5);   // add the PSP extras from this disc image
+        else if (!_strnicmp(a.c_str(), "/disc:", 6)) isos.push_back(a.substr(6));   // add the console extras from this disc image
+        else if (!_strnicmp(a.c_str(), "/psp:", 5)) isos.push_back(a.substr(5));    // (1.4.0 name, any disc works)
         else if (!_stricmp(a.c_str(), "/elevated")) g_elevated = true;
         else if (!_stricmp(a.c_str(), "uninstall-files")) mode = a;   // internal: elevated half of uninstall
         else game = a;
@@ -1094,8 +1114,8 @@ int main(int argc, char** argv) {
             RemoveShortcuts(game);
             childMode = "uninstall-files";
         }
-        std::string params = childMode + " \"" + game + "\" /elevated" + (g_quiet ? " /quiet" : "") + (g_noReg ? " /noreg" : "") +
-                             (iso.empty() ? "" : " \"/psp:" + iso + "\"");
+        std::string params = childMode + " \"" + game + "\" /elevated" + (g_quiet ? " /quiet" : "") + (g_noReg ? " /noreg" : "");
+        for (const std::string& iso : isos) params += " \"/disc:" + iso + "\"";
         if (g_errors) params.clear();
         SHELLEXECUTEINFOA si{sizeof si};
         si.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -1128,7 +1148,7 @@ int main(int argc, char** argv) {
     } else {
         Install(game, self);
         if (!g_errors) { PrepareSettings(game); CreateShortcuts(game); }
-        if (!g_errors) PspStep(game, self, iso);
+        if (!g_errors) ConsoleStep(game, self, isos);
     }
 
     Finish(mode);

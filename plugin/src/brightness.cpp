@@ -32,6 +32,11 @@
 #include "terrain.h"
 #include "watchdog.h"
 #include "unplug.h"
+#include "photo_fx.h"
+#include "photo_mode.h"
+#include "ride_blur.h"
+#include "vignette.h"
+#include "rider_mask.h"
 
 namespace {
 
@@ -100,7 +105,12 @@ CFuncEntry g_funcs[] = {{"MTXE_GetBrightness", &MTXE_GetBrightness}, {"MTXE_SetB
                          {"MTXE_GetOption", &MTXE_GetOption}, {"MTXE_SetOption", &MTXE_SetOption},
                          {"MTXE_ApplySettings", &MTXE_ApplySettings}, {"MTXE_MenuTitle", &MTXE_MenuTitle},
                          {"MTXE_PlayStationPad", &MTXE_PlayStationPad},
-                         {"MTXE_ControllerPopupClosed", &MTXE_ControllerPopupClosed}};
+                         {"MTXE_ControllerPopupClosed", &MTXE_ControllerPopupClosed},
+                         {"MTXE_PhotoMode", &MTXE_PhotoMode}, {"MTXE_PhotoGet", &MTXE_PhotoGet},
+                         {"MTXE_PhotoSet", &MTXE_PhotoSet}, {"MTXE_PhotoBar", &MTXE_PhotoBar},
+                         {"MTXE_PhotoPoseAnim", &MTXE_PhotoPoseAnim},
+                         {"MTXE_PhotoExit", &MTXE_PhotoExit}, {"MTXE_PhotoKeyboard", &MTXE_PhotoKeyboard},
+                         {"MTXE_PhotoPage", &MTXE_PhotoPage}, {"MTXE_PhotoPlayStation", &MTXE_PhotoPlayStation}};
 using Register_t = void(__cdecl*)(const void* table, int count);
 const Register_t RegisterCFuncs = (Register_t)0x409680;
 
@@ -484,6 +494,7 @@ void DrawSideFill(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT nVerts, UIN
 bool g_textDraw = false;   // render thread: the current UiDraw call is the text batch (0x5B00D8)
 HRESULT __stdcall UiDraw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIdx, UINT nVerts, UINT nPrims,
                          const void* idx, D3DFORMAT idxFmt, const void* verts, UINT stride) {
+    if (PhotoHidesGameUi()) return D3D_OK;   // photo mode, Hide: no HUD / messages
     const int64_t own0 = PerfNow();
     int f = g_ui.load();
     bool fit = g_cfg.uiKeep43 && stride == kStride && nVerts <= (UINT)kMaxVerts && verts;
@@ -495,7 +506,11 @@ HRESULT __stdcall UiDraw(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minI
         std::memcpy(g_verts, verts, (size_t)nVerts * stride);
         IDirect3DBaseTexture9* tex = nullptr;
         if (SUCCEEDED(dev->GetTexture(0, &tex)) && tex) tex->Release();   // only its address: identifies the picture
-        bool hud = PlayerRiding() && !GameMenuOpen() && !GameInFrontEnd();
+        // photo mode too (user 2026-12-21: the panel to the upper left, not inside the 4:3 margins): placed like the
+        // HUD, the panel keeps its distance to the left edge, the help line stays centred, the toast goes right
+        // A crash (the fall off the bike) stops the bike's physics until the respawn: still the HUD (user 2026-12-21:
+        // the speedometer went back to the 4:3 place while falling, then out to the corner on the respawn)
+        bool hud = (MsSincePlayerRiding() < 20000 && !GameMenuOpen() && !GameInFrontEnd()) || PhotoActive();
         Keep43(g_verts, nVerts, vp, hud, (uintptr_t)tex, hud ? nullptr : &mirror, g_textDraw);
         verts = g_verts;
     }
@@ -526,11 +541,10 @@ HRESULT __stdcall UiDrawText(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT 
 using DrawAll_t = void(__cdecl*)();
 const DrawAll_t DrawAll = (DrawAll_t)0x5BF180;
 
-void WorldPass() {
-    int f = g_game.load();
-    if (f == 100 || *(volatile uint8_t*)0x7656E4) return;   // unchanged, or device lost
-    auto* dev = *(IDirect3DDevice9**)0x79CC4C;
-    if (!dev) return;
+}  // namespace
+
+void BrightnessBlend(IDirect3DDevice9* dev, int f) {
+    if (f == 100 || !dev) return;
     IDirect3DSurface9* rt = nullptr;
     if (FAILED(dev->GetRenderTarget(0, &rt)) || !rt) return;   // the blur path renders into a texture: use what's bound
     D3DSURFACE_DESC d{};
@@ -580,11 +594,42 @@ void WorldPass() {
     sb->Release();
 }
 
+namespace {
+
+void WorldPass() {
+    int f = g_game.load();
+    PhotoFxDeferBrightness(1.0f);
+    if (f == 100 || *(volatile uint8_t*)0x7656E4) return;   // unchanged, or device lost
+    auto* dev = *(IDirect3DDevice9**)0x79CC4C;
+    if (!dev) return;
+    // Speed Blur / Smooth Edges redirect: their last pass multiplies instead (saves a full-screen read and write: user
+    // 2026-12-21 "frame dips" on a Radeon 610M)
+    if (PhotoFxDeferBrightness(f / 100.0f)) return;
+    BrightnessBlend(dev, f);
+}
+
 void __cdecl DrawAllHook() {
     { PerfScope ps(kPerfWatchdog); WatchdogBeat(); }
     HudFrameEnd();
     { PerfScope ps(kPerfWorld); WorldPass(); }
+    auto* dev = *(IDirect3DDevice9**)0x79CC4C;
+    RiderMaskWorldEnd(dev);
+    const bool photo = PhotoActive() && dev && !*(volatile uint8_t*)0x7656E4;   // not while the device is lost
+    if (dev) PhotoFxDepthEnd(dev);   // photo mode's readable depth: the game's depth buffer goes back
+    if (photo) PhotoBeforeUi(dev);   // filters: the 3D picture only
+    else if (dev && !*(volatile uint8_t*)0x7656E4) { PerfScope ps(kPerfBlur); RideBlurBeforeUi(dev); }   // Speed Blur
+    if (dev) PhotoFxSceneEnd(dev);   // Speed Blur's redirect over without a blur: the picture to the game's target
+    if (dev && !photo && !*(volatile uint8_t*)0x7656E4) { PerfScope ps(kPerfBlur); VignetteBeforeUi(dev); }   // race vignette
+    if (dev && !photo) RideBlurTestShot(dev);
     DrawAll();
+}
+
+// After the 2D drawing the game runs its motion blur pass (0x59CD04 -> 0x5BEF30; with blur off it only puts the
+// back buffer back as the render target). Photo mode reads its photo and draws its overlay after it.
+void __cdecl BlurResolveHook() {
+    ((void(__cdecl*)())0x5BEF30)();
+    auto* dev = *(IDirect3DDevice9**)0x79CC4C;
+    if (PhotoActive() && dev && !*(volatile uint8_t*)0x7656E4) PhotoAfterUi(dev);
 }
 
 // Videos (Bink; the player's frame draw is 0x423650): each frame is one quad across the whole screen, drawn by
@@ -624,6 +669,9 @@ void InstallBrightness() {
     // World/UI split: call 0x5BF180 at 0x59CCFF
     if (Matches(0x59CCFF, "\xE8\x7C\x24\x02\x00", 5)) { WriteCall(0x59CCFF, (void*)&DrawAllHook, 5); ++ok; }
     else Log("brightness: world pass site bytes differ");
+    // After the motion blur pass: call 0x5BEF30 at 0x59CD04 (photo mode's photo + overlay)
+    if (Matches(0x59CD04, "\xE8\x27\x22\x02\x00", 5)) WriteCall(0x59CD04, (void*)&BlurResolveHook, 5);
+    else Log("photo mode: blur pass bytes differ, no photo mode overlay");
     // Video frames: call 0x423260 at 0x423696 (in the Bink player's draw, 0x423650)
     if (Matches(0x423696, "\xE8\xC5\xFB\xFF\xFF", 5)) WriteCall(0x423696, (void*)&MovieQuad, 5);
     else Log("video: frame draw bytes differ, videos stay stretched");

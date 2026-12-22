@@ -10,6 +10,7 @@
 #include "discord.h"
 #include "dinput_wrap.h"
 #include "log.h"
+#include "settings_menu.h"
 #include "names.h"
 #include "pads.h"
 #include "patches.h"
@@ -172,6 +173,7 @@ static void Init(HMODULE self) {
     Log(BMTX_NAME " %s loaded from %s", MTXE_VERSION, path);
     if (data != dir) Log("settings and log folder: %s", data.c_str());
     LoadConfig(data);
+    if (g_test.on && g_test.keyPrompts) g_cfg.buttonPrompts = "keyboard";   // background test: key names (not saved)
     WritePadSettings();
     ApplyGamePatches();
     if (!g_test.on) {
@@ -215,6 +217,9 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
     }
     // No teardown on DLL_PROCESS_DETACH: joining the SDL thread under the loader lock would deadlock. Only the log's
     // last lines are written, if no (killed) thread holds its locks.
-    if (reason == DLL_PROCESS_DETACH) LogFlush(true);
+    if (reason == DLL_PROCESS_DETACH) {
+        SettingsExit();   // the game's own Quit with settings still pending: saved (a file write only, no threads)
+        LogFlush(true);
+    }
     return TRUE;
 }

@@ -26,9 +26,22 @@ void ClearAll() {
     for (auto& d : g_down) d.store(0, std::memory_order_relaxed);
 }
 
+// Mouse movement (photo mode): screen positions of the game's mouse messages, summed into deltas until taken.
+// Game thread only (the hook runs on the thread that takes the messages off its queue).
+POINT g_last{};
+bool g_lastValid = false;
+int g_dx = 0, g_dy = 0, g_wheel = 0;
+
 LRESULT CALLBACK GetMsgHook(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && wp == PM_REMOVE) {
         const MSG* m = (const MSG*)lp;
+        if (m->message == WM_MOUSEMOVE) {
+            if (g_lastValid) { g_dx += m->pt.x - g_last.x; g_dy += m->pt.y - g_last.y; }
+            g_last = m->pt;
+            g_lastValid = true;
+        } else if (m->message == WM_MOUSEWHEEL) {
+            g_wheel += GET_WHEEL_DELTA_WPARAM(m->wParam);
+        }
         switch (m->message) {
         case WM_KEYDOWN: case WM_SYSKEYDOWN: Set((int)m->wParam, true); break;
         case WM_KEYUP: case WM_SYSKEYUP: Set((int)m->wParam, false); break;
@@ -80,3 +93,14 @@ bool KeysFront() {
 bool KeyDown(int vk) { return vk > 0 && vk < 256 && g_down[vk].load(std::memory_order_relaxed); }
 
 bool KeyHeld(int vk) { return KeysFront() && KeyDown(vk); }
+
+void KeysTakeMouse(int& dx, int& dy, int& wheel) {
+    dx = g_dx; dy = g_dy; wheel = g_wheel;
+    g_dx = g_dy = g_wheel = 0;
+}
+
+void KeysMouseRecenter(int x, int y) {
+    g_last = {x, y};
+    g_lastValid = true;
+    SetCursorPos(x, y);
+}

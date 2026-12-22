@@ -16,5 +16,7 @@ bool PS2PadHookActive();
 bool GameInFrontEnd();
 // [Display] ButtonPrompts changed while running (game thread): switches between button icons and key names.
 void ApplyButtonPrompts();
+// Player 1's prompt style right now: 0 key names, 1 Xbox icons, 2 PlayStation icons.
+int PromptStyleNow();
 // Script CFunction: true when the help pages should show a PlayStation pad (player 1's controller / icon setting).
 bool __cdecl MTXE_PlayStationPad(void* params, void* script);

@@ -119,7 +119,11 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
     // (generic pads, Switch, Xbox 360), and on Xbox One/Series for whatever is not on a trigger (gas or brake
     // mapped to a button). Each part has its own switch; [Vibration] Rumble is the game's own rumble only.
     bool bigGas = !in.triggerMotors || in.gasTrigger < 0, bigBrake = !in.triggerMotors || in.brakeTrigger < 0;
-    bool bigKind = kind != PadKind::DualShock4 && kind != PadKind::DualSense;
+    // Xbox One / Series with impulse triggers: the grips get the DualShock's riding feel too (user 2026-12-21: "the
+    // impulse triggers are only the ones working and not the grip rumble, can we make them shake too just like how
+    // the dualshock did"); before, its grips carried only the game's own rumble.
+    const bool xboxGrip = kind == PadKind::Xbox && in.triggerMotors;
+    bool bigKind = kind != PadKind::DualShock4 && kind != PadKind::DualSense && !xboxGrip;
     if (riding && bigKind && (bigGas || bigBrake)) {   // engine/grind need a pedal; ground/landing need 'driven'
         float engine = 0, grind = 0;
         if (bigGas && g_cfg.engineRumble)
@@ -133,7 +137,7 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
         heavy = std::max(heavy, std::min(1.0f, engine + grind + ground));
         heavy = std::max(heavy, std::min(1.0f, land));
     }
-    // DualShock 4 / DualSense body motors (light = right, heavy = left).
+    // DualShock 4 / DualSense body motors, and an Xbox One / Series pad's grips (light = right, heavy = left).
     //  Gas:   light-motor buzz whose strength, beat rate and beat depth follow the revs, each beat a little
     //         different; the heavy motor surges while the engine pulls (revs climbing) and kicks once when the
     //         revs drop suddenly under throttle (gear change, bogging on a landing).
@@ -186,8 +190,9 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
             tex = 0.35f * std::min(1.0f, terrGas);
             thump = 0.30f * std::min(1.0f, std::max(out.bumpEnv[0], out.bumpEnv[1])) + 0.5f * out.landEnv + b * 0.25f * terrBrk;
         }
-        feelLight = std::min(buzz + tex, 1.0f);
-        feelHeavy = std::min(load + drag + thump, 1.0f);
+        const float kindK = xboxGrip ? 0.85f : 1.0f;   // the triggers carry the engine and brakes as well
+        feelLight = std::min(buzz + tex, 1.0f) * kindK;
+        feelHeavy = std::min(load + drag + thump, 1.0f) * kindK;
         light = std::max(light, feelLight);
         heavy = std::max(heavy, feelHeavy);
     } else if (!bigKind) {
@@ -220,8 +225,7 @@ void HapticsUpdate(SDL_Gamepad* pad, PadKind kind, const HapticInputs& in, Hapti
         Ds5HapticsFeed(f);
         if (Ds5HapticsLive()) heavy = light = 0;
     }
-    // Xbox with impulse triggers: the grip motors carry only the game's own rumble (crashes, hard landings);
-    // the engine and brakes are in the triggers below.
+    // Xbox with impulse triggers: the grips as a DualShock's (above), the engine and brakes in the triggers too (below).
     // Body rumble: the game drives the two motors separately (PS2 DualShock actuators 1 and 0).
     // Sent at most every 12 ms so Bluetooth isn't flooded (stopping is always sent at once).
     // DualShock 4: its motors are much stronger than the others' (user, 2026-12-19: too strong).

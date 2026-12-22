@@ -19,6 +19,12 @@ struct Config {
     float stickDeadzone = 0.12f;
     float triggerThreshold = 0.20f;
     bool analogTriggers = true;            // trigger travel -> PS2 pressure bytes
+    // [Controls] Steering = stick | gyro: gyro = turning the controller like a steering wheel also steers
+    // (controllers with motion sensors: DualShock 4, DualSense, Switch Pro; added to the left stick while riding,
+    // in the air too: turning there changes how you land, as with the stick)
+    bool gyroSteering = false;
+    int gyroSensitivity = 6;               // 1..10: full lock at 60 (1) .. 15 (10) degrees of turn, 5 per step
+    float gyroDeadzone = 3.0f;             // degrees around level that do nothing
     bool engineRumble = true;              // engine vibration from throttle/revs
     float engineRumbleScale = 1.0f;
     float engineIdle = 0.0f;               // idle vibration, 0 = none, 1 = strong
@@ -62,12 +68,20 @@ struct Config {
     // Display
     std::string windowMode = "windowed";    // fullscreen | windowed | borderless
     std::string windowSize = "fit";         // windowed: fit | 720p | 900p | 1080p | 1440p | 2160p | WxH (client size)
-    int gameBrightness = 100;               // 50..150 %
-    int uiBrightness = 100;
+    int gameBrightness = 135;               // 50..150 % (1.5 default: 135 game, 110 UI, the author's settings)
+    int uiBrightness = 110;
     int tracePad = 0;                       // [Debug] TracePad (hidden): log the game code reading gas / brake (test.cpp)
     bool preciseFrameLimiter = true;        // [Display] PreciseFrameLimiter (hidden): exact 60 fps wait instead of Sleep
     bool uiKeep43 = true;                   // [Display] UI4x3: 2D UI keeps 4:3 proportions on wide screens
     bool skipIntro = false;                 // [Display] SkipIntro: no logo / intro movies at startup (intro.cpp)
+
+    // Camera (camera.cpp)
+    int fovOffset = 0;                      // [Camera] FieldOfView: degrees added to the ride cameras' view (-10..30)
+    bool extraCameras = true;
+    int speedBlur = 2;                      // [Camera] SpeedBlur: 0 off, 1 low, 2 medium, 3 high (ride_blur.cpp)               // [Camera] ExtraCameras: more distances when cycling cameras with Select
+    int softShadows = 1;                    // [Camera] SoftShadows: 0 off, 1 soft, 2 softer (shadows.cpp)
+    bool smoothEdges = true;                // [Display] SmoothEdges: FXAA on the 3D world (photo_fx.cpp)
+    int vignette = 0;                       // [Display] Vignette: 0 off, 1 sides, 2 top, 3 both, while riding (vignette.cpp)
 
     // Discord Rich Presence
     bool discordEnable = true;
@@ -102,3 +116,5 @@ void ApplyLayout();
 // Folder for the settings/log: the game folder, or %LOCALAPPDATA%\BetterMTX for a game in Program Files.
 std::string SettingsDir(const std::string& gameDir);
 const char* ActionName(int a);
+// Gyro steering: degrees of controller turn for full lock at a Gyro Sensitivity (1..10).
+inline float GyroFullLockAngle(int sensitivity) { return 65.0f - 5.0f * (sensitivity < 1 ? 1 : sensitivity > 10 ? 10 : sensitivity); }

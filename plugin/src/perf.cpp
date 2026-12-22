@@ -95,13 +95,13 @@ void Report(int64_t now) {
         const double n = w.frames;
         Log("frames (%.0f s): %.1f fps | on screen: %d stutters (%d extra refreshes), %d pictures never shown, %d hitches | "
             "frame time avg %.2f ms, worst %.1f ms, %d over 18 ms, %d over 34 ms | avg: "
-            "present %.2f, limiter wait %.2f, Better MTX %.3f (max %.2f: ui %.2f, side fill %.2f, frame end %.2f [watchdog %.2f, F9 %.2f, world %.2f], pad %.2f), "
+            "present %.2f, limiter wait %.2f, Better MTX %.3f (max %.2f: ui %.2f, side fill %.2f, frame end %.2f [watchdog %.2f, F9 %.2f, world %.2f], speed blur %.2f, pad %.2f), "
             "sound lock wait %.3f (max %.2f) | worst: game %.1f, present %.1f, wait %.1f, Better MTX %.2f, sound %.2f | "
             "timer %.1f ms",
             secs, n / secs, w.stutters, w.extraRefreshes, w.doubled, w.hitches,
             Ms(w.sum) / n, Ms(w.worst), w.over18, w.over34, Ms(w.present) / n, Ms(w.limit) / n,
             Ms(w.own) / n, Ms(w.ownMax), Ms(w.secMax[kPerfUi]), Ms(w.secMax[kPerfSideFill]), Ms(w.secMax[kPerfFrameEnd]),
-            Ms(w.secMax[kPerfWatchdog]), Ms(w.secMax[kPerfF9]), Ms(w.secMax[kPerfWorld]), Ms(w.secMax[kPerfPad]), Ms(w.audio) / n, Ms(w.audioMax), Ms(w.wGame), Ms(w.wPresent), Ms(w.wLimit),
+            Ms(w.secMax[kPerfWatchdog]), Ms(w.secMax[kPerfF9]), Ms(w.secMax[kPerfWorld]), Ms(w.secMax[kPerfBlur]), Ms(w.secMax[kPerfPad]), Ms(w.audio) / n, Ms(w.audioMax), Ms(w.wGame), Ms(w.wPresent), Ms(w.wLimit),
             Ms(w.wOwn), Ms(w.wAudio), TimerResolution100ns() / 10000.0);
     }
     g_w = Window{};

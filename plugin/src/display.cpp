@@ -30,6 +30,8 @@
 #include "log.h"
 #include "patches.h"
 #include "perf.h"
+#include "photo_mode.h"
+#include "ride_blur.h"
 #include "settings_menu.h"
 #include "test.h"
 
@@ -153,7 +155,7 @@ void CheckFocusSoon() { if (g_hwnd) SetTimer(g_hwnd, kFocusTimer, 250, nullptr);
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     // breadcrumbs for freezes on quitting (2026-12-19: the game sometimes hung after Quit)
-    if (msg == WM_CLOSE) Log("window: close requested");
+    if (msg == WM_CLOSE) { Log("window: close requested"); SettingsExit(); }   // closed from a settings page: saved
     if (msg == WM_DESTROY) Log("window: destroyed");
     if (g_test.on) {   // background test: the game runs without ever being the active window
         if ((msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE) || (msg == WM_ACTIVATEAPP && !wp)) return 0;
@@ -166,6 +168,31 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
     }
     const bool windowed = g_mode == Mode::Windowed, inWindow = g_mode != Mode::Fullscreen;
+    // Another window in front (user 2026-12-21: "if I share the screen in windowed or borderless, it freezes the game
+    // but sound plays still": the share picker / overlay took the focus and the game stopped drawing). In a window the
+    // game keeps running, as a modern game does; the keyboard is read only while the game is in front (keys.cpp, and
+    // DirectInput's keyboard is foreground-only), the controller keeps working. Minimized it stops as before.
+    if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE) {
+        static int logged = 0;
+        if (logged < 20) {
+            ++logged;
+            char exe[MAX_PATH] = "?", cls[64] = "";
+            if (HWND to = (HWND)lp) {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(to, &pid);
+                if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+                    DWORD n = MAX_PATH;
+                    if (QueryFullProcessImageNameA(p, 0, exe, &n)) { if (char* s = strrchr(exe, '\\')) memmove(exe, s + 1, strlen(s)); }
+                    CloseHandle(p);
+                }
+                GetClassNameA(to, cls, sizeof cls);
+            }
+            Log("window: focus lost to %s%s%s%s (%s)", exe, cls[0] ? " [" : "", cls, cls[0] ? "]" : "",
+                !inWindow ? "fullscreen: the game stops until it's back" : HIWORD(wp) ? "minimized: the game stops" : "the game keeps running");
+        }
+        if (inWindow && !HIWORD(wp) && !IsIconic(hwnd)) return DefWindowProcA(hwnd, msg, wp, lp);
+    }
+    if (msg == WM_ACTIVATEAPP && !wp && inWindow && !IsIconic(hwnd)) return DefWindowProcA(hwnd, msg, wp, lp);
     if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE && inWindow) CheckFocusSoon();
     if (msg == WM_TIMER && wp == kFocusTimer) {
         KillTimer(hwnd, kFocusTimer);
@@ -316,6 +343,8 @@ void TellPacing(const D3DPRESENT_PARAMETERS* pp) {
 }
 
 HRESULT STDMETHODCALLTYPE ResetHook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
+    PhotoDeviceLost();   // its render targets live in the default pool: they must go before a reset
+    RideBlurDeviceLost();
     Adjust(pp, nullptr);
     if (pp && !pp->Windowed && g_hwnd) {   // exclusive fullscreen wants a plain popup window
         SetWindowLongA(g_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);

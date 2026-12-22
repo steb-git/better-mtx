@@ -25,6 +25,8 @@ TerrainSample TakeTerrainSample();
 bool TerrainHookActive();
 // Player 1's bike physics ran in the last 250 ms (riding: not paused, in menus or loading).
 bool PlayerRiding();
+// Milliseconds since player 1's bike physics last ran (0xFFFFFFFF = never): a crash stops it until the respawn.
+unsigned long MsSincePlayerRiding();
 // Milliseconds since player 1's bike was last in the air (0xFFFFFFFF = never).
 unsigned long MsSinceAirborne();
 // 0..1 surface roughness for a terrain index (how much it buzzes while rolling).

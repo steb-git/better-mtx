@@ -116,6 +116,7 @@ void InstallTerrainHook() {
 bool TerrainHookActive() { return g_probe != nullptr; }
 
 bool PlayerRiding() { return g_probe && GetTickCount() - g_lastSeen < 250; }
+unsigned long MsSincePlayerRiding() { return g_probe && g_lastSeen ? GetTickCount() - g_lastSeen : 0xFFFFFFFFu; }
 
 unsigned long MsSinceAirborne() {
     DWORD t = g_lastAir;

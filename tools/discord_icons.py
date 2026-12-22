@@ -21,6 +21,7 @@ ICONS = {
     'menu': MENU + r'\IconGameOptions.png',
     'options': MENU + r'\IconOptions.png',
     'pda': None,   # drawn: pda_icon()
+    'photo': None,   # drawn: photo_icon() (the game has no stills camera icon)
     'paused': MENU + r'\IconPaused.png',
     'paddock': MENU + r'\IconLevelSelect.png',
     'career': MENU + r'\IconCareer.png',
@@ -128,6 +129,23 @@ def pda_icon(hexa, gmap):
     d.rectangle((x0 + 8, y0 + 40, x0 + 14, y0 + 42), fill=black)
     d.ellipse((x1 - 11, y0 + 35, x1 - 6, y0 + 40), fill=mid)
     d.ellipse((x1 - 11, y0 + 42, x1 - 6, y0 + 47), fill=mid)
+    return on_hex(hexa, layer)
+
+
+def photo_icon(hexa, gmap):
+    """Photo mode (the menus have no camera icon): a black stills camera with a gold lens ring and flash."""
+    golds = sorted((c for row in gmap for c in row if c), key=sum)
+    gold, mid = golds[-1] + (255,), golds[len(golds) * 2 // 3] + (255,)
+    layer = Image.new('RGBA', (hexa.width * K, hexa.height * K), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    black = (0, 0, 0, 255)
+    d.polygon(((35, 25), (39, 15), (55, 15), (59, 25)), fill=black)     # viewfinder hump
+    d.rectangle((22, 19, 30, 26), fill=black)                           # shutter button
+    d.rounded_rectangle((17, 23, 76, 63), 7, fill=black)                # body
+    d.rectangle((63, 28, 71, 33), fill=gold)                            # flash
+    d.ellipse((31, 28, 61, 58), fill=gold)                              # lens: gold ring,
+    d.ellipse((36, 33, 56, 53), fill=black)                             # black glass,
+    d.ellipse((40, 37, 47, 44), fill=mid)                               # a glint
     return on_hex(hexa, layer)
 
 
@@ -280,7 +298,7 @@ def main():
     hexa = gold_hex(Image.open(os.path.join(src, MENU, 'IconGameOptions.png')).convert('RGBA'), gmap)
     for key, rel in ICONS.items():
         if rel is None:
-            icon, box = pda_icon(hexa, gmap)
+            icon, box = (photo_icon if key == 'photo' else pda_icon)(hexa, gmap)
         elif isinstance(rel, tuple):
             icon, box = sign_icon(hexa, os.path.join(src, rel[1]))
         else:

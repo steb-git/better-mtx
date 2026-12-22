@@ -1,11 +1,11 @@
-// The PSP soundtrack (1.4): plays the songs setup imported from the player's PSP disc image (psp_import.h) in place
-// of the PC's own Bink music.
+// The console soundtrack (1.4 PSP, 1.5 PS2 / Xbox): plays the songs setup imported from the player's own disc image
+// (psp_import.h) in place of the PC's own Bink music.
 //
 // The PC game plays music as Bink files, data\streams\music\<checksum>.bik (checksum of the playlist entry's file name
 // without folder, e.g. "AFI-TheNephilim"), through binkw32.dll. When the game opens a music .bik and a Better MTX song
 // file of that name is in data\bettermtx-psp\music (<checksum>.bmtxsong: Opus, 48 kHz, see psp_import.h), this hands
 // the game a stand-in Bink handle and plays the song itself: Opus decoded here, a DirectSound buffer on the game's own
-// device. The 5 PSP-only songs have no .bik at all; the other 31 get the PSP's better copies.
+// device. The 5 console-only songs have no .bik at all; the other 31 get the consoles' better copies.
 //
 // The game's music player (0x425F60 open, 0x425FF0 update, 0x426080 volume, 0x4260D0 close) uses on a music handle:
 // BinkOpen, BinkSetVideoOnOff, BinkPause, BinkWait / BinkDoFrame / BinkNextFrame (song over when FrameNum (+0x0C) ==
@@ -145,7 +145,7 @@ Song* OpenSong(const std::string& path, const std::string& name) {
     const uint8_t* h = s->file.data();
     auto u32 = [&](size_t o) { return *(const uint32_t*)(h + o); };
     if (s->file.size() < 36 || std::memcmp(h, "BMTXSONG", 8) || u32(8) != 1 || u32(12) != 2 || u32(16) != 48000) {
-        Log("psp music: %s is not a song file this version can play", name.c_str());
+        Log("console music: %s is not a song file this version can play", name.c_str());
         delete s;
         return nullptr;
     }
@@ -170,7 +170,7 @@ Song* OpenSong(const std::string& path, const std::string& name) {
     d.lpwfxFormat = &wf;
     HRESULT hr = ds->CreateSoundBuffer(&d, &s->buf, nullptr);
     if (FAILED(hr)) {
-        Log("psp music: no sound buffer (%08lX)", (unsigned long)hr);
+        Log("console music: no sound buffer (%08lX)", (unsigned long)hr);
         opus_decoder_destroy(s->dec);
         delete s;
         return nullptr;
@@ -179,7 +179,7 @@ Song* OpenSong(const std::string& path, const std::string& name) {
     s->hdr[2] = 2; s->hdr[3] = 1;   // Frames, FrameNum: over when equal
     s->feeder = std::thread(Feed, s);
     s->buf->Play(0, 0, DSBPLAY_LOOPING);
-    Log("psp music: playing %s (%.0f s)", name.c_str(), (double)s->samplesLeft / 48000.0);
+    Log("console music: playing %s (%.0f s)", name.c_str(), (double)s->samplesLeft / 48000.0);
     return s;
 }
 
@@ -216,7 +216,7 @@ void* __stdcall H_Open(const char* name, DWORD flags) {
                 g_songs.insert(s);
                 return s;
             }
-            if (GetFileAttributesA(name) == INVALID_FILE_ATTRIBUTES) return nullptr;   // PSP-only song: no .bik to fall back on
+            if (GetFileAttributesA(name) == INVALID_FILE_ATTRIBUTES) return nullptr;   // console-only song: no .bik to fall back on
         }
     }
     return o_Open(name, flags);
@@ -277,14 +277,14 @@ void InstallPspMusic() {
     g_songDir = g_cfg.gameDir + "\\data\\bettermtx-psp\\music\\";
     WIN32_FIND_DATAA fd;
     HANDLE f = FindFirstFileA((g_songDir + "*.bmtxsong").c_str(), &fd);
-    if (f == INVALID_HANDLE_VALUE) return;   // no PSP songs imported
+    if (f == INVALID_HANDLE_VALUE) return;   // no songs imported
     int count = 0;
     do ++count; while (FindNextFileA(f, &fd));
     FindClose(f);
     // The 2004 exe's Bink import slots (checked: BinkOpen's must point into binkw32.dll).
     HMODULE bink = GetModuleHandleA("binkw32.dll");
     if (!bink || *(void**)0x616290 != (void*)GetProcAddress(bink, "_BinkOpen@8")) {
-        Log("psp music: unexpected exe (Bink imports not where expected), %d PSP songs not used", count);
+        Log("console music: unexpected exe (Bink imports not where expected), %d imported songs not used", count);
         return;
     }
     Slot(0x616290, &H_Open, o_Open);
@@ -297,5 +297,5 @@ void InstallPspMusic() {
     Slot(0x616298, &H_Volume, o_Volume);
     Slot(0x616278, &H_Pan, o_Pan);
     Slot(0x6162A0, &H_Close, o_Close);
-    Log("psp music: %d PSP songs, Bink music hooks installed", count);
+    Log("console music: %d imported songs, Bink music hooks installed", count);
 }

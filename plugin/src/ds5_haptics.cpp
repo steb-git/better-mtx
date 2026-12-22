@@ -169,8 +169,11 @@ struct Synth {
             motPh[0] += 50.0f * dt; motPh[0] -= std::floor(motPh[0]);
             motPh[1] += 150.0f * dt; motPh[1] -= std::floor(motPh[1]);
             barPh += (80.0f + 70.0f * p.speed) * dt; barPh -= std::floor(barPh);
-            float grip = p.gripHeavy * std::sin(kPi2 * motPh[0]) * (0.85f + 0.15f * lpR) +
-                         0.8f * p.gripLight * std::sin(kPi2 * motPh[1]);
+            // 2.5 / 2 times what they were (user 2026-12-21: "for the dualsense, its the same as the xbox, the hd rumble and
+            // triggers are just doing the heavy lifting"): the voice coils move far less than a DualShock 4's motors at
+            // the same level, so the body shake got lost under the engine and the ground texture
+            float grip = 2.5f * p.gripHeavy * std::sin(kPi2 * motPh[0]) * (0.85f + 0.15f * lpR) +
+                         2.0f * p.gripLight * std::sin(kPi2 * motPh[1]);
             float bar = p.speed * (0.18f * std::sin(kPi2 * barPh) + 0.12f * lpL);
             both += grip + bar;
             float r = (0.9f * eng + 1.4f * p.gasTex * lpR + both) * k;

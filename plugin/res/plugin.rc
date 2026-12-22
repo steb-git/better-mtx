@@ -1,0 +1,4 @@
+// BetterMTX.asi's own pictures (photo_logo.cpp loads them by these numbers).
+// 101: the Better MTX logo for the photo watermark (docs\images\logo.png, cropped, 768 px wide; it has its own
+//      white outline).
+101 RCDATA "watermark_bettermtx.png"
