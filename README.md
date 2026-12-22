@@ -76,7 +76,8 @@ The race tracks were made for the PSP version and are only on its disc, so a PS2
 - Answer **y** at the end of setup and pick the .iso (Ctrl+click to pick more than one). It takes about a minute.
 - Got a disc image later? Run BetterMTX-Setup.exe again, and it asks again. It keeps what you already have, and only swaps songs for better-sounding ones. From a command prompt, `BetterMTX-Setup.exe "/disc:D:\path\to\your.iso"` works as well (repeat `/disc:` for more).
 
-<img src="docs/images/setup-psp.png" width="100%" alt="Setup after installing: every step done, then the console extras question, Add them now? [y/N]"><br>
+<img width="1042" height="875" alt="Screenshot 2026-12-22 172332" src="https://github.com/user-attachments/assets/79544744-7aac-4502-a781-5b9808ad6cf5" />
+
 <sub>The end of setup, asking about the extras</sub>
 
 The 5 songs only the console versions have:
