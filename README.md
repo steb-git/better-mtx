@@ -7,8 +7,13 @@
 
 > Made as a *thank-you-offering* to one of the childhood games that defined my early teen years, this is a passion project that I spent my time with for people who wishes to relive that same nostalgia on newer hardware.
 >
- 
-<p align=left>Join the discussion! <a href="https://discord.gg/FN9ebHNBvf">MTX Modding Discord</a></p>
+
+<p align=left>Come say hi, join the discussion over at the <a href="https://discord.gg/FN9ebHNBvf">MTX Modding Discord!</a></p>
+
+
+**Download** the latest version on ModDB!
+
+<a href="https://www.moddb.com/mods/better-mtx" title="View Better MTX on ModDB" target="_blank"><img src="https://button.moddb.com/popularity/medium/mods/75359.png" alt="Better MTX" /></a>
 
 > [!NOTE]
 > **Is it safe?** Yes! The code is all open for you to read, and every release is scanned on VirusTotal before it goes up. You can check that your download is the exact same file:
