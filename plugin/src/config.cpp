@@ -227,6 +227,10 @@ static void LoadV2() {
     g_cfg.sharpening = std::clamp(ReadI("Display", "Sharpening", d.sharpening), 0, 10);
     g_cfg.frameRate = ReadI("Display", "FrameRate", d.frameRate);
     g_cfg.frameRate = g_cfg.frameRate <= 0 || g_cfg.frameRate > 45 ? 60 : g_cfg.frameRate > 26 ? 30 : 24;
+    g_cfg.fpsLimit = ReadI("Display", "FPSLimit", d.fpsLimit);
+    if (g_cfg.fpsLimit != 0 && (g_cfg.fpsLimit < 60 || g_cfg.fpsLimit > 1000)) g_cfg.fpsLimit = d.fpsLimit;
+    g_cfg.vsync = ReadI("Display", "VSync", d.vsync);
+    if (g_cfg.vsync < 0 || g_cfg.vsync > 2) g_cfg.vsync = d.vsync;
     g_cfg.buttonPrompts = Lower(ReadStr("Display", "ButtonPrompts", "auto"));
     g_cfg.uiKeep43 = ReadB("Display", "UI4x3", true);
     g_cfg.metric = Lower(ReadStr("Display", "Units", "imperial")) == "metric";
@@ -364,6 +368,10 @@ static bool WriteIni(const Config& c = g_cfg) {
         "Sharpening=" + std::to_string(c.sharpening) + "\n"
         "; Pictures a second while riding: 60, 30, or 24 as in films. The game runs at the same speed, and menus stay at 60\n"
         "FrameRate=" + std::to_string(c.frameRate) + "\n"
+        "; Only with the optional MTXFPSUnlock.asi. FPSLimit: 60-1000 pictures a second, 1 = as many as the screen shows, 0 = no limit\n"
+        "FPSLimit=" + std::to_string(c.fpsLimit) + "\n"
+        "; VSync: 0 = chosen for the window mode, 1 = on, 2 = off. Used at the next start\n"
+        "VSync=" + std::to_string(c.vsync) + "\n"
         "; Button icons: auto (follows what you last used: PlayStation icons for a Sony controller, Xbox icons\n"
         "; for others, key names after a key press or with no controller), playstation, xbox, keyboard (the\n"
         "; game's original key names)\n"
@@ -578,7 +586,7 @@ SettingsResult LoadConfig(const std::string& gameDir) {
     else if (result == SettingsResult::Existing &&
              (ReadStr("Display", "SkipIntro", "?") == "?" || ReadStr("Controls", "Steering", "?") == "?" ||
               ReadStr("Controls", "GyroSensitivity", "?") == "?" || ReadStr("Controls", "MouseSensitivity", "?") == "?" || ReadStr("Camera", "FieldOfView", "?") == "?" ||
-              ReadStr("Camera", "CameraMotion", "?") == "?" || ReadStr("Display", "RenderSize", "?") == "?" || ReadStr("Display", "Ruts", "?") == "?" || ReadStr("Display", "RainOnCamera", "?") == "?" || ReadStr("Display", "Contrast", "?") == "?" || ReadStr("Display", "FrameRate", "?") == "?" || ReadStr("Display", "Supersampling", "?") == "?") &&
+              ReadStr("Camera", "CameraMotion", "?") == "?" || ReadStr("Display", "RenderSize", "?") == "?" || ReadStr("Display", "Ruts", "?") == "?" || ReadStr("Display", "RainOnCamera", "?") == "?" || ReadStr("Display", "Contrast", "?") == "?" || ReadStr("Display", "FrameRate", "?") == "?" || ReadStr("Display", "FPSLimit", "?") == "?" || ReadStr("Display", "VSync", "?") == "?" || ReadStr("Display", "Supersampling", "?") == "?") &&
              WriteIni())
         Log("config: added the new options to " BMTX_FILE ".ini, values kept");
     ApplyLayout();

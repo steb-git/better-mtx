@@ -10,7 +10,8 @@ void PerfHandedOver(int64_t t, int64_t pump);   // ... when that was, and how lo
 bool PerfGameSlow();                            // the processor's work alone is longer than a frame: no effect less would help
 bool PerfCardFull();                            // window: handing a picture over waits for the card, which hasn't done the ones before it
 float PerfCardBusy();                           // the share of the time the card worked, for any program, since the last call (Windows' own account); -1: not known
-double PerfFrameMs();                           // how long a picture stays up now: 16.7, or longer with [Display] FrameRate (24: 41.7 on the average)
+double PerfFrameMs();                           // how long a picture stays up now: 16.7, longer with [Display] FrameRate (24: 41.7 on the average), any with the FPS unlock
+double PerfTargetMs();                          // how long it may take for the 60 fps guard: the same, but 16.7 with the FPS unlock (it guards 60, not 144)
 int64_t PerfNow();                              // QueryPerformanceCounter
 
 // Better MTX's own per-frame work on the game thread, by section (frame statistics show the largest of each).

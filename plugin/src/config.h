@@ -85,6 +85,8 @@ struct Config {
     int gameBrightness = 125;               // 50..150 % (1.5's default: 135 game, 110 UI)
     int uiBrightness = 110;
     int frameRate = 60;                     // [Display] FrameRate: pictures a second while riding, 24, 30 or 60 (perf.cpp)
+    int fpsLimit = 1;                       // [Display] FPSLimit: for the FPS unlock (plugin/fps): 1 the screen's refresh rate, 0 unlimited, or 60..1000
+    int vsync = 0;                          // [Display] VSync: for the FPS unlock: 0 auto (display.cpp decides), 1 on, 2 off
     int contrast = 7;                       // [Display] Contrast: 0 the game's own .. 10 (brightness.cpp)
     int supersampling = 1;                  // [Display] Supersampling: drawn at 1 (off) .. 4 times the size each way, and shrunk (display.cpp)
     int sharpening = 0;                     // [Display] Sharpening: of the finished picture, 0 off .. 10 (sharpen.cpp)

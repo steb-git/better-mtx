@@ -200,6 +200,20 @@ static void LookNow() {
     set(c.extraDirt, e.extraDirt); set(c.vignette, e.vignette); set(c.softShadows, e.softShadows); set(c.smoothEdges, e.smoothEdges);
     set(c.contrast, e.contrast); set(c.sharpening, e.sharpening); set(c.frameRate, e.frameRate); set(c.speedBlur, e.speedBlur); set(c.fovOffset, e.fovOffset);
 }
+// The FPS unlock's two rows (plugin/fps) are its own; the values are kept with ours, in the same file, and saved like ours when the page is left.
+static int* UnlockOption(Config& c, const char* name) {
+    return !std::strcmp(name, "fpsLimit") ? &c.fpsLimit : !std::strcmp(name, "vsync") ? &c.vsync : nullptr;
+}
+extern "C" __declspec(dllexport) int BetterMTXGetOption(const char* name) {
+    const int* v = UnlockOption(g_cfg, name);
+    return v ? *v : 0;
+}
+extern "C" __declspec(dllexport) void BetterMTXSetOption(const char* name, int value) {
+    int* v = UnlockOption(g_cfg, name);
+    if (!v || *v == value) return;
+    *v = *UnlockOption(g_edit, name) = value;
+    g_dirty = g_lookChanged = true;
+}
 static void ResetEdit() {
     g_edit = g_cfg;
     g_dirty = false;

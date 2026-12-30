@@ -58,6 +58,7 @@ int64_t g_freq = 1;
 bool g_limiterOn = false;
 int g_steps = 1;                     // how many 1/60 s the picture being made comes after the last one ([Display] FrameRate; 1 at 60)
 bool g_canFollow = false;
+double g_unlockedMs = 0;             // the FPS unlock (plugin/fps) paces the pictures: how long the one being made comes after the last; 0: we do
 
 std::atomic<DWORD> g_gameThread{0};
 // per frame (game thread)
@@ -370,6 +371,19 @@ void Patch(uintptr_t site, uint8_t op, void* fn, size_t len) {
 
 }  // namespace
 
+// The optional timing ASI (plugin/fps) may take over only our own limiter or the original game call.
+// Keep the riding-only 24/30 choice here, including pause, photo mode and network menus.
+extern "C" __declspec(dllexport) uintptr_t BetterMTXLimiter(int (__cdecl** choose)()) {
+    *choose = CapChosen;
+    return reinterpret_cast<uintptr_t>(&CapLimiter);
+}
+// Every picture it paces itself; 0 once our limiter runs again. Those are no whole 1/60 s: g_steps, which our own pacing goes by, stays 1.
+extern "C" __declspec(dllexport) void BetterMTXFrame(double ms) {
+    g_unlockedMs = ms;
+    g_steps = 1;
+}
+extern "C" __declspec(dllexport) void BetterMTXLog(const char* text) { Log("FPS unlock: %s", text); }
+
 int64_t PerfNow() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
@@ -492,14 +506,19 @@ bool PerfCardFull() { return g_follow && g_cardWait > 3.0 && !PerfGameSlow(); }
 float PerfCardBusy() { static CardClock c; return CardShare(c).all; }
 // The game's own work alone takes longer than a frame has: eight riders in a race, 17 to 21 ms in the background tests of 2026-12-28, where the
 // 60 fps guard took one effect after another away and not one of them made it faster.
-bool PerfGameSlow() { return g_work > PerfFrameMs() - 0.17; }
-double PerfFrameMs() { return g_steps < 2 ? 1000.0 / 60 : CapChosen() < 30 ? 1000.0 / 24 : 1000.0 / 30; }
+bool PerfGameSlow() { return g_work > PerfTargetMs() - 0.17; }
+double PerfFrameMs() { return g_unlockedMs > 0 ? g_unlockedMs : PerfTargetMs(); }
+double PerfTargetMs() { return g_steps < 2 ? 1000.0 / 60 : CapChosen() < 30 ? 1000.0 / 24 : 1000.0 / 30; }
 void PerfHandedOver(int64_t t, int64_t pump) { g_handed = t; g_pump = pump; }
 
 void InstallFrameLimiter() {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     g_freq = f.QuadPart > 0 ? f.QuadPart : 1;
+    // Loaded before us, the unlock had nobody to tell why it stays off
+    using Status_t = const char*(__cdecl*)();
+    if (const HMODULE unlock = GetModuleHandleA("MTXFPSUnlock.asi"))
+        if (const auto status = (Status_t)GetProcAddress(unlock, "MTXFPSUnlockStatus")) BetterMTXLog(status());
     if (!g_cfg.preciseFrameLimiter) { Log("frame limiter: the game's own (Sleep), [Display] PreciseFrameLimiter=0"); return; }
     // 0x56BC74: push eax; call dword ptr [0x6160B4] (Sleep)
     const uint8_t sleepCall[] = {0x50, 0xFF, 0x15, 0xB4, 0x60, 0x61, 0x00};
@@ -513,7 +532,7 @@ void InstallFrameLimiter() {
     Patch(0x56BC75, 0xE8, (void*)&LimiterWait, 6);
     g_limiterOn = true;
     const uint8_t limiterCall[] = {0xE8, 0xAF, 0x90, 0x14, 0x00};   // 0x422B0C: call 0x56BBC0
-    if (std::memcmp((void*)0x422B0C, limiterCall, sizeof limiterCall)) Log("frame rate: unexpected bytes, always 60");
+    if (std::memcmp((void*)0x422B0C, limiterCall, sizeof limiterCall)) Log("frame rate: another limiter owns the call, leaving it alone");
     else Patch(0x422B0C, 0xE8, (void*)&CapLimiter, 5);
     Log("frame limiter: precise wait (%s)", probe ? "high-resolution timer" : "1 ms Sleep");
 }

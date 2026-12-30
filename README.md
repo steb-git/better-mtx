@@ -507,6 +507,12 @@ release/           README.txt, LICENSES.txt and the uninstall .bat that go in th
 
 ### Building it
 
+**Optional variable timing experiment (32-bit MinGW, separate from the MSVC build).** From `plugin/fps`, run `make` with Python 3 and `i686-w64-mingw32-g++`. Copy `build/MTXFPSUnlock.asi` next to the matching experimental `BetterMTX.asi` in the game folder, then restart. Remove the companion and restart to restore normal pacing. Don't combine it with another FPS unlock.
+
+In **Better MTX → Camera**, choose **FPS Limit** (Display, 60–360 presets or Unlimited) and **VSync** (Auto, On or Off; restart for VSync). **Effects → Frame Rate** at 24 or 30 still takes priority while riding and stays with Better MTX's own limiter. Leave it at 60 to use the higher cap. Both choices are kept in `BetterMTX.ini` (`FPSLimit`, `VSync`). Above 60 it simulates elapsed time directly, without interpolation. At 60, 30 and 24 the game's original code is put back, so the physics are the same as without the companion. If it can't install, or the Camera page is missing, it stays off and `BetterMTX.log` says why. Below 15 FPS the simulation slows down. Track contact and online races still need live comparison against 60 FPS.
+
+For the native regression harness, run `make test GAME="/path/to/Game"` under Wine. It maps your own `MTX.exe`, exercises the timing hooks and generates a menu fixture from `tools/menu_settings.py`. It doesn't load the full graphics or network stack.
+
 <sub>In the wiki: <a href="https://github.com/steb-git/better-mtx/wiki/Building-from-Source">Building from Source</a> · <a href="https://github.com/steb-git/better-mtx/wiki/Adding-a-Menu-Option">Adding a Menu Option</a></sub>
 
 Building requires Visual Studio 2026 with C++, CMake 3.20 or newer, and SDL3 3.4.22 for Visual C++ (`SDL3-devel-3.4.22-VC.zip` from the [SDL releases](https://github.com/libsdl-org/SDL/releases)). SDL3 is unzipped into `deps/`, giving `deps/SDL3-3.4.22/include` and `deps/SDL3-3.4.22/lib/x86`. The build commands are:

@@ -12,6 +12,7 @@
 
 # plugin: no build output, no local experiments
 /plugin/build/
+/plugin/fps/build/
 /plugin/local.cmake
 
 # tools: no environments, caches or one-off local scripts

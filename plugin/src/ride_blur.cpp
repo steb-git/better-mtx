@@ -175,7 +175,7 @@ void GuardFrame(double ms) {
     last = now;
     if (g_still && g_gCleanSince > 0) g_gCleanSince += ms / 1000;   // standing is easy: it says nothing for the step up
     ++g_gN;
-    const double full60 = 1000.0 / 60, frame = PerfFrameMs(), k = frame / full60;   // (longer with [Display] FrameRate: more room for everything)
+    const double full60 = 1000.0 / 60, frame = PerfTargetMs(), k = frame / full60;   // (longer with [Display] FrameRate: more room for everything)
     g_gMiss += ms > (k > 1.1 ? frame + 16 : 25.0);
     g_gSum += std::min(ms, 34.0 + frame - full60);   // (a lone stall is no slow game)
     if (g_gN < 120) return;
