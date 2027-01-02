@@ -13,6 +13,7 @@ set(SDL3_ROOT "${CMAKE_SOURCE_DIR}/../deps/SDL3-3.4.22")
 
 add_library(BetterMTX SHARED
   src/main.cpp
+  fps/fps.cpp fps/engine.cpp
   src/log.cpp
   src/config.cpp
   src/pads.cpp

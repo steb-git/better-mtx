@@ -23,6 +23,8 @@
 //    +0x290 whoop_x_angle).
 #include "gpu_prof.h"
 #include "camera.h"
+#include "motion_history.h"
+#include "../fps/fps.h"
 #include "arms.h"
 
 #include <windows.h>
@@ -149,7 +151,8 @@ struct Spring {   // follows a goal, w how fast (rad/s), z how damped
 struct Motion {
     Spring roll, sink, back, out, look, wide;
     float pos[3] = {}, vel[3] = {}, yaw = 0, weight = 0, clock = 0;
-    int seen = 0;
+    bool seen = false;
+    unsigned started = 0;
 } g_motion;
 uint8_t* g_motionCam = nullptr;
 bool g_arms = false;   // first person with the rider's arms
@@ -184,10 +187,10 @@ void MotionApply() {
     const bool head = index == 0;
     const float* p = (const float*)(sk + 0x40);
     const float* row = (const float*)(sk + 0x60);   // right, up, along
-    if (!paused && dt > 0.001f) {
+    if (!paused && dt > 0) {
         float v[3], step = 0;
         for (int i = 0; i < 3; ++i) { v[i] = (p[i] - m.pos[i]) / dt; step += (p[i] - m.pos[i]) * (p[i] - m.pos[i]); m.pos[i] = p[i]; }
-        if (!m.seen || step > 150.0f * 150.0f) { m = {}; std::copy(p, p + 3, m.pos); m.seen = 1; return; }   // a new ride, or put back on the track
+        if (!m.seen || step > 150.0f * 150.0f) { m = {}; std::copy(p, p + 3, m.pos); m.seen = true; m.started = FpsTickCount(); return; }   // a new ride, or put back on the track
         if (g_test.on) {   // how even the bike's speed looks from picture to picture, by the game's clock and by the time that went by
             static LARGE_INTEGER fq{}, l{};
             static double sum[2] = {}, prev[2] = {};
@@ -203,7 +206,7 @@ void MotionApply() {
         }
         const float f = 1 - std::exp(-dt / 0.045f);
         float a[3];
-        if (m.seen < 8) { ++m.seen; std::copy(v, v + 3, m.vel); }
+        if (FpsTickCount() - m.started <= 7) std::copy(v, v + 3, m.vel);
         for (int i = 0; i < 3; ++i) { const float n = m.vel[i] + (v[i] - m.vel[i]) * f; a[i] = (n - m.vel[i]) / dt; m.vel[i] = n; }
         const float speed = std::hypot(m.vel[0], m.vel[2]), fast = std::min(speed / 1000.0f, 1.0f);
         m.weight += (1 - m.weight) * (1 - std::exp(-dt / 0.4f));
@@ -265,14 +268,16 @@ void LookOnBike() {
     uint8_t* cam = ViewCamera();
     uint8_t* skate = *(uint8_t**)0x6D2C28;
     uint8_t* sk = skate ? PlayerRider() : nullptr;
-    static int off = 0;
+    static unsigned lastOn = 0;
     if (!cam || !sk) { g_onBike = false; return; }
     const float *p = (const float*)(sk + 0x40), *row = (const float*)(sk + 0x60), *c = (const float*)(cam + 0x50);
     const float d[3] = {c[0] - p[0], c[1] - p[1], c[2] - p[2]};
     const float x = d[0] * row[0] + d[1] * row[1] + d[2] * row[2], y = d[0] * row[4] + d[1] * row[5] + d[2] * row[6], z = d[0] * row[8] + d[1] * row[9] + d[2] * row[10];
     const bool on = std::fabs(x) < 4 && y > 42 && y < 70 && z > -20 && z < 6;
-    off = on ? 0 : x * x + y * y + z * z > 120 * 120 ? 5 : off + 1;   // another camera altogether (a race's intro): at once, or he was seen without a head
-    g_onBike = on || (g_onBike && off < 5);   // a frame or two of the camera being late are nothing
+    const unsigned tick = FpsTickCount();
+    if (on) lastOn = tick;
+    // Allow five ticks of camera lag, but switch off immediately for a different camera.
+    g_onBike = on || (g_onBike && tick - lastOn < 5 && x * x + y * y + z * z <= 120 * 120);
 }
 
 // First person (user 2026-12-27: "where the hand is missing"): the game hides the whole rider for the head camera. His arms and hands
@@ -355,27 +360,20 @@ void __cdecl FrameSetupHook() {   // 0x59C48B: world render starts
 
 // Where the rider was over the last frames before the game paused (the bike's speed and direction for the motion
 // blur; paused, the game keeps no velocity we know of).
-struct RiderSample { double t; float p[3]; };
-RiderSample g_hist[32];
-int g_histN = 0, g_histHead = 0;
+MotionHistory g_riderHistory;
 
 void TrackRider() {
     uint8_t* fe = *(uint8_t**)0x6D2C44;
     if (fe && fe[0x30]) return;   // paused: keep the samples from before
     float p[3];
-    if (!CameraRiderPos(p)) { g_histN = 0; return; }
-    LARGE_INTEGER f, c;
-    QueryPerformanceFrequency(&f);
-    QueryPerformanceCounter(&c);
-    g_histHead = (g_histHead + 1) % 32;
-    g_hist[g_histHead] = {(double)c.QuadPart / f.QuadPart, {p[0], p[1], p[2]}};
-    g_histN = std::min(g_histN + 1, 32);
+    if (!CameraRiderPos(p)) { g_riderHistory.Clear(); return; }
+    g_riderHistory.Track(g_gameClock, p);
 }
 
 void __cdecl MainLoopHook() {     // 0x422AFD: before updates + render
     MotionUndo();
+    TrackRider();   // the position still belongs to the previous step
     g_gameClock += std::clamp(*(volatile float*)0x7353F0 * *(volatile float*)0x65EC14, 0.0f, 4.0f) / 60.0f;   // this step's length, as the game takes it
-    TrackRider();
     FirstPersonArms();
     PhotoTick();
     ((void(__cdecl*)())0x574EB0)();
@@ -534,19 +532,7 @@ bool CameraProject(const float w[3], float aspect, float& u, float& v) {
 }
 
 bool CameraRiderVelocity(float v[3]) {
-    if (g_histN < 3) return false;
-    const RiderSample& a = g_hist[g_histHead];
-    // the sample about 0.1 s before the newest (at least 2 frames back)
-    for (int i = 2; i < g_histN; ++i) {
-        const RiderSample& b = g_hist[(g_histHead - i + 32) % 32];
-        const double dt = a.t - b.t;
-        if (dt < 0.08 && i < g_histN - 1) continue;
-        if (dt <= 0.005 || dt > 0.5) return false;
-        for (int k = 0; k < 3; ++k) v[k] = (float)((a.p[k] - b.p[k]) / dt);
-        const float s = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-        return s < 3000.0f;   // faster than ~76 m/s: a respawn / teleport, not riding
-    }
-    return false;
+    return g_riderHistory.Velocity(v);
 }
 
 // Player 1's bike physics object ([[skater+0x34C]+0x558], vtable 0x61D240) and the other riders: the race manager
@@ -706,9 +692,9 @@ void CameraRiderMask(const CamView& cv, float aspect, RiderMask& m) {
         // the rider's ellipsoid and stayed sharp): on the ground the bike travels along it, so the ground's up is
         // world up with the travel direction's part taken out (smoothed; up to 40 degrees).
         static float prev[3] = {}, slopeUp[3] = {0, 1, 0};
-        static DWORD prevT = 0;
-        const DWORD tick = GetTickCount();
-        const float dt = (tick - prevT) / 1000.0f;
+        static double prevT = 0;
+        const double tick = CameraGameClock();
+        const float dt = float(tick - prevT);
         if (!air && prevT && dt > 0.005f && dt < 0.2f) {
             float v[3] = {me[0] - prev[0], me[1] - prev[1], me[2] - prev[2]};
             const float vl = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -727,8 +713,10 @@ void CameraRiderMask(const CamView& cv, float aspect, RiderMask& m) {
         } else if (air) {
             slopeUp[0] = slopeUp[2] = 0; slopeUp[1] = 1;
         }
-        std::memcpy(prev, me, sizeof prev);
-        prevT = tick;
+        if (!prevT || air || dt > 0.005f) {
+            std::memcpy(prev, me, sizeof prev);
+            prevT = tick;
+        }
         if (!air) {
             const float* u = slopeUp;
             m.ground[0] = u[0] * cv.right[0] + u[1] * cv.right[1] + u[2] * cv.right[2];

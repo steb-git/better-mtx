@@ -228,7 +228,10 @@ static void LoadV2() {
     g_cfg.frameRate = ReadI("Display", "FrameRate", d.frameRate);
     g_cfg.frameRate = g_cfg.frameRate <= 0 || g_cfg.frameRate > 45 ? 60 : g_cfg.frameRate > 26 ? 30 : 24;
     g_cfg.fpsLimit = ReadI("Display", "FPSLimit", d.fpsLimit);
-    if (g_cfg.fpsLimit != 0 && (g_cfg.fpsLimit < 60 || g_cfg.fpsLimit > 1000)) g_cfg.fpsLimit = d.fpsLimit;
+    if (g_cfg.fpsLimit != 0 && g_cfg.fpsLimit != 1 && (g_cfg.fpsLimit < 60 || g_cfg.fpsLimit > 1000)) g_cfg.fpsLimit = d.fpsLimit;
+    // The experimental companion used Display (1) as its generated default even if it wasn't installed.
+    // Do not turn on the native variable-step patch for such an existing file without an explicit choice.
+    if (g_cfg.fpsLimit == 1 && !ReadB("Display", "NativeFPSLimit", false)) g_cfg.fpsLimit = 60;
     g_cfg.vsync = ReadI("Display", "VSync", d.vsync);
     if (g_cfg.vsync < 0 || g_cfg.vsync > 2) g_cfg.vsync = d.vsync;
     g_cfg.buttonPrompts = Lower(ReadStr("Display", "ButtonPrompts", "auto"));
@@ -368,8 +371,10 @@ static bool WriteIni(const Config& c = g_cfg) {
         "Sharpening=" + std::to_string(c.sharpening) + "\n"
         "; Pictures a second while riding: 60, 30, or 24 as in films. The game runs at the same speed, and menus stay at 60\n"
         "FrameRate=" + std::to_string(c.frameRate) + "\n"
-        "; Only with the optional MTXFPSUnlock.asi. FPSLimit: 60-1000 pictures a second, 1 = as many as the screen shows, 0 = no limit\n"
+        "; FPSLimit: original 60 by default; 60-1000 pictures a second, 1 = as many as the screen shows, 0 = no limit\n"
         "FPSLimit=" + std::to_string(c.fpsLimit) + "\n"
+        "; Records that the native FPS option has been initialized (do not edit).\n"
+        "NativeFPSLimit=1\n"
         "; VSync: 0 = chosen for the window mode, 1 = on, 2 = off. Used at the next start\n"
         "VSync=" + std::to_string(c.vsync) + "\n"
         "; Button icons: auto (follows what you last used: PlayStation icons for a Sony controller, Xbox icons\n"
@@ -578,6 +583,16 @@ SettingsResult LoadConfig(const std::string& gameDir) {
         result = SettingsResult::Converted;
     }
     LoadV2();
+    // Mark an existing experimental INI once, updating only these keys. A failed reset must not write
+    // the marker (the in-memory 60 is safe and the next startup retries). A normal settings save also marks it.
+    if (result == SettingsResult::Existing && !ReadB("Display", "NativeFPSLimit", false)) {
+        const std::string ini = Ini();
+        const bool ambiguous = ReadI("Display", "FPSLimit", 60) == 1;
+        if ((!ambiguous || WritePrivateProfileStringA("Display", "FPSLimit", "60", ini.c_str())) &&
+            WritePrivateProfileStringA("Display", "NativeFPSLimit", "1", ini.c_str())) {
+            if (ambiguous) Log("config: previous experimental default Display reset to original 60; choose Display again to unlock");
+        } else Log("config: could not initialize native FPS option; will retry next start");
+    }
     // A current file from before the rename ([MTXEnhanced] section): same values, rewritten under the new name.
     if (result == SettingsResult::Existing && ReadI(BMTX_FILE, "Version", 0) == 0 && WriteIni())
         Log("config: settings file renamed to " BMTX_FILE ".ini, values kept");

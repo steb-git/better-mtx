@@ -14,11 +14,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <deque>
 #include <map>
 #include <thread>
 #include <vector>
 
+#include "../fps/fps.h"
+#include "menu_presses.h"
 #include "camera.h"
 #include "config.h"
 #include "discord.h"
@@ -462,8 +463,7 @@ uint32_t g_refused = 0;                 // a greyed out item under the pointer
 bool g_focused = false;                 // the script selected g_target
 const void* g_menu = nullptr;           // the open menu, to notice a new one (never read through)
 DWORD g_menuSince = 0;
-std::deque<uint32_t> g_presses;         // buttons to press, one after the other
-int g_pressFrame = 0;
+MenuPresses g_presses;
 uint32_t g_now = 0;
 
 float Aspect() {
@@ -472,13 +472,9 @@ float Aspect() {
     return h ? (float)w / h : 4.0f / 3.0f;
 }
 
-void Press(uint32_t m) { if (g_presses.size() < 4) g_presses.push_back(m); }
-
-void StepPresses() {   // 3 frames down, 3 up: the menus act on the press
-    g_now = 0;
-    if (g_presses.empty()) { g_pressFrame = 0; return; }
-    if (g_pressFrame < 3) g_now = g_presses.front();
-    if (++g_pressFrame >= 6) { g_pressFrame = 0; g_presses.pop_front(); }
+void Press(uint32_t m) {
+    if (g_presses.Empty()) g_now = m;
+    g_presses.Press(m, FpsTickCount());
 }
 
 struct Hit { uint32_t id = 0, row = 0; bool option = false; int side = 0; };   // side: on its option box, -1 the left half, 1 the right
@@ -779,8 +775,9 @@ void MousePoll() {
     g_inMenu = menu != nullptr;
     SteerStep(dx, g_cfg.mouseSteering && !menu && !photo && (KeysFront() || g_test.on) && !EngineGamePaused() && !GameInFrontEnd() && !GameInPaddock() &&
                   (TerrainHookActive() ? PlayerRiding() : EngineRunning()));
-    if (!menu) { g_visible = false; g_menu = nullptr; g_presses.clear(); g_now = 0; last = p; return; }
-    if (menu != g_menu) { g_menu = menu; g_menuSince = GetTickCount(); g_selected = g_refused = 0; g_presses.clear(); }
+    if (!menu) { g_visible = false; g_menu = nullptr; g_presses.Clear(); g_now = 0; last = p; return; }
+    if (menu != g_menu) { g_menu = menu; g_menuSince = GetTickCount(); g_selected = g_refused = 0; g_presses.Clear(); }
+    g_now = g_presses.Poll(FpsTickCount());
 
     // the controller or the arrow keys in use: the pointer goes until the mouse moves again
     const PadState s = PadsGet(0);
@@ -790,7 +787,7 @@ void MousePoll() {
     if (moved) { last = p; g_visible = true; }
     if (lClick || rClick) g_visible = true;
     if (g_testMouse) { g_u = g_testU; g_v = g_testV; }
-    else if (!DisplayToPicture(p, g_u, g_v)) { StepPresses(); return; }
+    else if (!DisplayToPicture(p, g_u, g_v)) return;
 
     float x = g_u * 640.0f;
     const float a = Aspect();
@@ -806,12 +803,11 @@ void MousePoll() {
         if (const int i = PartAt("mtxe_photo_tabs", x, y); i >= 0) { PhotoClickTab(i); return; }
         if (const int i = PartAt(HelpRow(), helpX, y); i >= 0) {
             if (i == (PromptStyleNow() == 0 ? 5 : 4) && !PhotoAsking()) Press(16); else PhotoClickHelp(i);
-            StepPresses();
             return;
         }
     }
-    if (pointer && PhotoAsking()) { StepPresses(); return; }
-    if ((pending || lClick) && g_presses.empty() && GetTickCount() - g_menuSince > 500) {
+    if (pointer && PhotoAsking()) return;
+    if ((pending || lClick) && g_presses.Empty() && GetTickCount() - g_menuSince > 500) {
         pending = false;
         const Hit h = HitTest(menu, x, y);
         if (h.id != g_refused) g_refused = 0;
@@ -826,7 +822,7 @@ void MousePoll() {
         // an option's label only selects it: the game's own action there is a jump to Done
         if (lClick && h.id && !g_refused && (h.side || !h.option)) Press(h.side < 0 ? 8 : h.side > 0 ? 2 : 32);
     }
-    if (lClick && !g_refused && g_presses.empty() && GetTickCount() - g_menuSince > 500)
+    if (lClick && !g_refused && g_presses.Empty() && GetTickCount() - g_menuSince > 500)
         if (const uint32_t m = LevelClick(x, y)) Press(m);
     if (rClick && !pointer) Press(16);   // (in Photo Mode it turns the camera)
     static int turned = 0;
@@ -834,7 +830,6 @@ void MousePoll() {
     const bool row = std::abs(turned) >= WHEEL_DELTA && InARow(menu);
     for (; turned >= WHEEL_DELTA; turned -= WHEEL_DELTA) { Press(row ? 8 : 1); g_selected = 0; }
     for (; turned <= -WHEEL_DELTA; turned += WHEEL_DELTA) { Press(row ? 2 : 4); g_selected = 0; }
-    StepPresses();
 }
 
 void MouseDraw(IDirect3DDevice9* dev) {

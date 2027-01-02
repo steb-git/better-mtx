@@ -113,7 +113,7 @@ void RainLensFrame(IDirect3DDevice9* dev) {
     if (!dev || !CameraView(cv) || FAILED(dev->GetViewport(&vp)) || !vp.Height) return;
     const float w = (float)vp.Width / vp.Height;
     static float at[3] = {}, v[3] = {};
-    if (dt > 0.001f) {
+    if (dt > 0) {
         float d[3], c[3];
         for (int i = 0; i < 3; ++i) { d[i] = (cv.pos[i] - at[i]) / dt; at[i] = cv.pos[i]; }
         const bool cut = std::hypot(std::hypot(d[0], d[1]), d[2]) > 3500;   // another camera

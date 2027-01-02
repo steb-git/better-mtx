@@ -2,17 +2,18 @@
 // and only their integration takes the real step. Whatever the game counts in frames advances 60 times a second.
 // At 60 (and for Better MTX's 24 and 30) the game's own code and limiter are put back: no difference to a player without this.
 #include "engine.h"
+#include "fps.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <string>
 #include <vector>
 
 namespace {
 #include "fps_menu.h"
 
-constexpr uint32_t value = 0xe288a7cb; // QB checksum of 'value'
 constexpr int displayRate = 1, originalRate = 60;
 constexpr int longestFrame = 4; // in 1/60 s; the game slows down below 15 fps, as it always did
 
@@ -27,6 +28,7 @@ void ScaleSteering();
 float pitchShare;
 void BlendRiderPitch();
 void RemoteSpeed();
+void LocalFade();
 void RemoteFade();
 int clockAdvance = 16; // whole milliseconds the game clock moved this frame
 uint32_t OriginalTime();
@@ -35,9 +37,116 @@ void RewindRemote();
 bool controlTick;
 void AgeThrottle();
 void AgeBrake();
+float bikeStep = 1 / 60.f;
+void BrakeKick();
 void AgeLean();
 void AgeTurn();
 }
+#ifdef _MSC_VER
+// Match the original x87/register/stack contracts exactly. Only the compiler syntax differs.
+__declspec(naked) void ScaleSteering() {
+    __asm {
+        fld dword ptr [esp+28]
+        fmul dword ptr [frame]
+        fstp dword ptr [esp+28]
+        fld dword ptr [esi+318h]
+        ret
+    }
+}
+__declspec(naked) void BlendRiderPitch() {
+    __asm {
+        cmp dword ptr [esi+0a1ch], 0
+        jg absolutePose
+        fmul dword ptr [pitchShare]
+        ret
+        absolutePose:
+        fmul dword ptr ds:[616f54h]
+        ret
+    }
+}
+__declspec(naked) void RemoteSpeed() {
+    __asm {
+        fdiv dword ptr [frame]
+        fild dword ptr ds:[65e750h]
+        ret
+    }
+}
+__declspec(naked) void LocalFade() {
+    __asm {
+        fld dword ptr [esi+554h]
+        fmul dword ptr [frame]
+        fsubp st(1), st(0)
+        ret
+    }
+}
+__declspec(naked) void RemoteFade() {
+    __asm {
+        fld dword ptr [esi+25ch]
+        fmul dword ptr [frame]
+        fsubp st(1), st(0)
+        ret
+    }
+}
+__declspec(naked) void RewindRemote() {
+    __asm {
+        mov eax, dword ptr [clockAdvance]
+        neg eax
+        ret
+    }
+}
+__declspec(naked) uint32_t OriginalTime() {
+    __asm {
+        push ecx
+        fld dword ptr ds:[616f58h]
+        jmp dword ptr [clockBody]
+    }
+}
+__declspec(naked) void AgeThrottle() {
+    __asm {
+        cmp byte ptr [controlTick], 0
+        je done
+        inc dword ptr [esi+2772]
+        done:
+        ret
+    }
+}
+__declspec(naked) void AgeBrake() {
+    __asm {
+        cmp byte ptr [controlTick], 0
+        je done
+        inc dword ptr [esi+2780]
+        done:
+        ret
+    }
+}
+// Consume age zero only when the kick fires. A press can start in the
+// donut branch and reach the kick later in the same tick. Release resets age.
+__declspec(naked) void BrakeKick() {
+    __asm {
+        fdiv dword ptr [bikeStep]
+        inc dword ptr [esi+2780]
+        ret
+    }
+}
+__declspec(naked) void AgeLean() {
+    __asm {
+        cmp byte ptr [controlTick], 0
+        je done
+        inc dword ptr [esi+2648]
+        done:
+        ret
+    }
+}
+__declspec(naked) void AgeTurn() {
+    __asm {
+        cmp byte ptr [controlTick], 0
+        je done
+        inc dword ptr [esi+2656]
+        done:
+        ret
+    }
+}
+#else
 // At 4BC920 both the normal and capped steering increments are on the stack.
 // Scale before the native add/subtract and target clamp, then replay the displaced load.
 asm(".text\n_ScaleSteering:\n flds 28(%esp)\n fmuls _frame\n fstps 28(%esp)\n flds 0x318(%esi)\n ret\n");
@@ -46,6 +155,7 @@ asm(".text\n_ScaleSteering:\n flds 28(%esp)\n fmuls _frame\n fstps 28(%esp)\n fl
 asm(".text\n_BlendRiderPitch:\n cmpl $0,0xa1c(%esi)\n jg 1f\n fmuls _pitchShare\n ret\n1: fmuls 0x616f54\n ret\n");
 // Convert distance since the last packet interpolation to distance per native tick.
 asm(".text\n_RemoteSpeed:\n fdivs _frame\n fildl 0x65e750\n ret\n"
+    "_LocalFade:\n flds 0x554(%esi)\n fmuls _frame\n fsubrp %st,%st(1)\n ret\n"
     "_RemoteFade:\n flds 0x25c(%esi)\n fmuls _frame\n fsubrp %st,%st(1)\n ret\n");
 // Replaces -1000 / 60: a remote rider out of packets waits by giving back the time that passed.
 asm(".text\n_RewindRemote:\n movl _clockAdvance,%eax\n negl %eax\n ret\n");
@@ -56,8 +166,10 @@ asm(".text\n_OriginalTime:\n push %ecx\n flds 0x616f58\n jmp *_clockBody\n");
 asm(".text\n"
     "_AgeThrottle:\n cmpb $0,_controlTick\n je 1f\n incl 2772(%esi)\n1: ret\n"
     "_AgeBrake:\n cmpb $0,_controlTick\n je 1f\n incl 2780(%esi)\n1: ret\n"
+    "_BrakeKick:\n fdivs _bikeStep\n incl 2780(%esi)\n ret\n"
     "_AgeLean:\n cmpb $0,_controlTick\n je 1f\n incl 2648(%esi)\n1: ret\n"
     "_AgeTurn:\n cmpb $0,_controlTick\n je 1f\n incl 2656(%esi)\n1: ret\n");
+#endif
 int countSteps = 1;
 float previousFrame = 1;
 double sinceTick;    // part of a 1/60 s tick that has passed
@@ -68,7 +180,7 @@ float drawnFrame = 1; // time since the last drawn frame in 1/60 s
 float stepSeconds = 1 / 60.f;
 float garageCameraStep = 0.08f;
 int undrawn;         // steps left of a frame longer than 1/60 s
-float bikeStep = 1 / 60.f, bikeRate = 60; // patched into the bike's code
+float bikeRate = 60;
 float leanReleaseStep = 1 / 60.f; // how long the turn is braked for after a lean
 float pathSpeedStep; // how fast riders on their racing line change speed
 float wholeMilliseconds = 0.016f;
@@ -90,49 +202,22 @@ void WaitUntil(int64_t target) {
     while (Now() < target) YieldProcessor();
 }
 
-// What BetterMTX.asi exports for us. It keeps our two settings in BetterMTX.ini.
-struct Host {
-    void (__cdecl* limiter)();
-    int (__cdecl* cap)();
-    void (__cdecl* frame)(double milliseconds);
-    int (__cdecl* option)(const char* name);
-    void (__cdecl* setOption)(const char* name, int value);
-    void (__cdecl* log)(const char* text);
-} host;
-
-template<class Function>
-bool Import(HMODULE module, const char* name, Function& function) {
-    function = reinterpret_cast<Function>(reinterpret_cast<void*>(GetProcAddress(module, name)));
-    return function;
-}
-
-// When loaded first, the host isn't visible until after both ASIs have attached.
-bool FindHost() {
-    if (host.limiter) return true;
-    const auto module = GetModuleHandleA("BetterMTX.asi");
-    uintptr_t (__cdecl* limiter)(int (__cdecl**)());
-    Host found{};
-    if (!module || !Import(module, "BetterMTXLimiter", limiter) || !Import(module, "BetterMTXFrame", found.frame) ||
-        !Import(module, "BetterMTXGetOption", found.option) || !Import(module, "BetterMTXSetOption", found.setOption) ||
-        !Import(module, "BetterMTXLog", found.log)) return false;
-    found.limiter = reinterpret_cast<void (__cdecl*)()>(limiter(&found.cap));
-    host = found;
-    return true;
-}
-
+FpsHost host{};
 char status[96] = "installed";
 
 void Tell(const char* text) {
-    if (FindHost()) host.log(text);
+    if (host.log) host.log(text);
 }
 
-bool menuReady; // the host was found and our rows are in its Camera page: without them nobody could turn this off
+bool installed;
+bool menuReady;         // Setup wrote both native Camera rows and lists
+bool menuRegistered;    // the game's ordinary MTXE_GetOption/SetOption commands have been registered
 
 // 60 stands for the original limiter, which Better MTX's also makes 24 and 30 of.
 int FrameRate() {
-    if (!menuReady || !FindHost() || host.cap() < originalRate) return originalRate;
-    const int limit = host.option("fpsLimit");
-    if (limit != displayRate) return limit;
+    if (!FpsMenuAvailable() || !host.cap || host.cap() < originalRate) return originalRate;
+    const int limit = host.fpsLimit();
+    if (limit != displayRate) return limit == 0 || (limit >= originalRate && limit <= 1000) ? limit : originalRate;
     static int rate;
     static DWORD checked;
     if (rate && GetTickCount() - checked < 1000) return rate;
@@ -155,7 +240,7 @@ int64_t& Ticks() { return At<int64_t>(0x735450); }
 bool Ticked() { return ticked || Ticks() != ticksSeen; }
 
 // What an amount meant for 1/60 s comes to in this frame.
-enum Kind { Step, Decay, Blend, DrawnStep, TickStep, PerTick };
+enum Kind { Step, Decay, Blend, DrawnStep, TickStep, PerTick, TickImpulse };
 
 float Scale(float amount, Kind kind) {
     switch (kind) {
@@ -164,6 +249,7 @@ float Scale(float amount, Kind kind) {
     case DrawnStep: return amount * drawnFrame;
     case TickStep: return Ticked() ? amount : 0;
     case PerTick: return amount / frame;
+    case TickImpulse: return Ticked() ? amount / frame : 0;
     default: return amount * frame;
     }
 }
@@ -185,6 +271,9 @@ constexpr Amount amounts[] = {
     // Rider roll, pitch and reach must be scaled before the pose is sent to the skeleton.
     {0x4bc437, 0xd8, 0x25, 0x6d3d14, Blend}, {0x4bc445, 0xd8, 0x0d, 0x6d3d14, Blend},
     {0x4bf867, 0xd8, 0x05, 0x617598, TickStep}, // grow an invalid landing search by 0.2 per tick
+    // Donuts check yaw before adding a full tick of torque. Fractional pushes
+    // stall at the threshold instead of carrying the bike through it.
+    {0x4babe7, 0xd9, 0x05, 0x6d3dc4, TickImpulse},
     {0x4c1d0c, 0xd8, 0x0d, 0x61de38, Decay}, {0x4c1d5a, 0xd8, 0x0d, 0x61de38, Decay},
     {0x4b9796, 0xd8, 0x25, 0x6d3da4, Step}, {0x4b979e, 0xd9, 0x05, 0x6d3da0, Step}, // whoops
     {0x4bfe5e, 0xd9, 0x05, 0x6d3d84, Step}, {0x4bfe6e, 0xd9, 0x05, 0x6d3d80, Step}, // wheelie balance
@@ -618,6 +707,14 @@ int __fastcall Walk(BYTE* pedestrian) {
     return result;
 }
 
+void __fastcall ScrollList(BYTE* list) {
+    float& speed = *reinterpret_cast<float*>(list + 400);
+    const float saved = speed;
+    if (speed != 10000.f) speed *= frame; // Native default snaps to the selection.
+    ThisCall<void>(0x597fc0, list);
+    speed = saved;
+}
+
 // 3D screen elements include the quest sign. Hover already uses the millisecond clock.
 void __fastcall RotateElement(BYTE* element) {
     float* velocity = reinterpret_cast<float*>(element + 0x3c8);
@@ -687,8 +784,21 @@ volatile float pitchImpulse, yawImpulse;
 void LoadPitchRate();
 void LoadYawRate();
 }
+#ifdef _MSC_VER
+__declspec(naked) void LoadPitchRate() {
+    __asm { fst dword ptr [pitchImpulse] }
+    __asm { fld dword ptr [pitchRate] }
+    __asm { ret }
+}
+__declspec(naked) void LoadYawRate() {
+    __asm { fst dword ptr [yawImpulse] }
+    __asm { fld dword ptr [yawRate] }
+    __asm { ret }
+}
+#else
 asm(".text\n_LoadPitchRate:\n fsts _pitchImpulse\n flds _pitchRate\n ret\n"
     "_LoadYawRate:\n fsts _yawImpulse\n flds _yawRate\n ret\n");
+#endif
 
 struct Feedback {
     float rate = originalRate;
@@ -727,7 +837,8 @@ int __fastcall BikeForces(BYTE* bike) {
     }
     pitchRate = pitch.rate;
     yawRate = yaw.rate;
-    pitchImpulse = yawImpulse = 0;
+    pitchImpulse = 0;
+    yawImpulse = 0;
     const int result = ThisCall<int>(0x4be130, bike);
     const float x = pitchImpulse * pitch.meanOffset, y = yawImpulse * yaw.meanOffset;
     if (x || y) {
@@ -897,64 +1008,21 @@ void Present() {
     StepStart() = frameTime;
 }
 
-bool ReturnIndex(BYTE* script, int index) {
-    ThisCall<void>(0x4121b0, *reinterpret_cast<void**>(script + 0x14), value, index);
-    return true;
-}
-
-bool ChosenIndex(void* params, int count, int& index) {
-    return ThisCall<bool>(0x410d80, params, value, &index, 0) && index >= 0 && index < count;
-}
-
-bool ReadLimit(void*, BYTE* script) {
-    const auto found = std::find(std::begin(limits), std::end(limits), host.option("fpsLimit"));
-    return ReturnIndex(script, found == std::end(limits) ? 0 : int(found - limits));
-}
-
-bool WriteLimit(void* params, BYTE*) {
-    int index;
-    if (!ChosenIndex(params, int(std::size(limits)), index)) return false;
-    host.setOption("fpsLimit", limits[index]);
-    return true;
-}
-
-enum VSync { Auto, On, Off };
-
-bool ReadVSync(void*, BYTE* script) { return ReturnIndex(script, host.option("vsync")); }
-
-bool WriteVSync(void* params, BYTE*) { // used when the device is next created
-    int index;
-    if (!ChosenIndex(params, Off + 1, index)) return false;
-    host.setOption("vsync", index);
-    return true;
-}
-
-// The game asks for the default interval, which BetterMTX replaces by window mode. It keeps an explicit one.
-constexpr uintptr_t clearRefreshAndInterval = 0x5b8e56; // both already zero: the whole structure was cleared
-extern "C" {
-uint32_t PresentInterval() {
-    const int choice = menuReady ? host.option("vsync") : Auto;
-    return choice == On ? 1 : choice == Off ? 0x80000000 : 0; // D3DPRESENT_INTERVAL_ONE, _IMMEDIATE, _DEFAULT
-}
-void SetInterval();
-}
-// The game's comparison before these two instructions is only used after them.
-asm(".text\n_SetInterval:\n pushfl\n pushal\n call _PresentInterval\n movl %eax, 0x765554\n movl $0, 0x765550\n"
-    " popal\n popfl\n ret\n");
-
-// Asked for when the device is made (0x461cdc): by then the host has read its settings and the menu scripts are parsed (0x461a0d).
-void InstallVSync() {
-    const BYTE call[12] = {0xe8, 0, 0, 0, 0, 0x0f, 0x1f, 0x80, 0, 0, 0, 0};
-    WriteBytes(clearRefreshAndInterval, call, sizeof(call));
-    RedirectCall(clearRefreshAndInterval, SetInterval);
-}
-
 extern "C" {
 uintptr_t parseBody = 0x40d0a5;
 int OriginalParse(const char* path, BYTE* bytes, int reload, int names);
 }
 // The five bytes the jump at 0x40d0a0 replaces.
+#ifdef _MSC_VER
+__declspec(naked) int OriginalParse(const char*, BYTE*, int, int) {
+    __asm { sub esp, 8 }
+    __asm { push ebx }
+    __asm { push ebp }
+    __asm { jmp dword ptr [parseBody] }
+}
+#else
 asm(".text\n_OriginalParse:\n sub $8, %esp\n push %ebx\n push %ebp\n jmp *_parseBody\n");
+#endif
 
 BYTE* ScriptEnd(BYTE* token) {
     while (*token) {
@@ -965,28 +1033,15 @@ BYTE* ScriptEnd(BYTE* token) {
     return token + 1;
 }
 
-// Extend the installed Camera page in memory without rewriting the player's archive.
+// Setup writes the normal Camera rows to the archive. Observe the actual menu here, never change its bytes.
 int ParseMenu(const char* path, BYTE* bytes, int reload, int names) {
     if (!path || lstrcmpiA(path, "scripts\\MotoX\\MotoxMenusMain.qb")) return OriginalParse(path, bytes, reload, names);
-    const auto end = ScriptEnd(bytes);
-    const auto page = end ? std::search(bytes, end, std::begin(cameraPage), std::end(cameraPage)) : end;
-    menuReady = page != end && FindHost(); // the rows call the host
-    if (!menuReady) {
-        Tell("Better MTX's Camera page wasn't found in the menu scripts, so there are no menu options: off, 60 fps as before");
-        return OriginalParse(path, bytes, reload, names);
-    }
-    struct Command { const char* name; bool (*run)(void*, BYTE*); };
-    static constexpr Command commands[] = {{"MTXFPSRead", ReadLimit}, {"MTXFPSWrite", WriteLimit},
-                                           {"MTXVSyncRead", ReadVSync}, {"MTXVSyncWrite", WriteVSync}};
-    CdeclCall<void>(0x409680, commands, unsigned(std::size(commands)));
-    std::vector<BYTE> menu(bytes, page);
-    menu.insert(menu.end(), std::begin(limitList), std::end(limitList));
-    menu.insert(menu.end(), std::begin(vsyncList), std::end(vsyncList));
-    menu.insert(menu.end(), page, page + beforeDone);
-    menu.insert(menu.end(), std::begin(limitRow), std::end(limitRow));
-    menu.insert(menu.end(), std::begin(vsyncRow), std::end(vsyncRow));
-    menu.insert(menu.end(), page + beforeDone, end);
-    return OriginalParse(path, menu.data(), reload, names);
+    const auto end = bytes ? ScriptEnd(bytes) : nullptr;
+    menuReady = end && std::search(bytes, end, std::begin(cameraPage), std::end(cameraPage)) != end &&
+        std::search(bytes, end, std::begin(limitList), std::end(limitList)) != end &&
+        std::search(bytes, end, std::begin(vsyncList), std::end(vsyncList)) != end;
+    if (!menuReady) Tell("Better MTX's Camera page doesn't have the FPS Limit and VSync rows: off, 60 fps as before; run Setup");
+    return OriginalParse(path, bytes, reload, names);
 }
 
 struct Hook {
@@ -1021,8 +1076,7 @@ constexpr Operand operands[] = {
     {0x4b2245, 0xd9, 0x81, 0xd9, &bikeStep}, // where the bike will be half a step on
     {0x4b9765, 0xd8, 0x89, 0xd8, &bikeStep}, // turn of a rider sliding on the ground
     {0x4b93a3, 0xd9, 0x86, 0xd9, &bikeStep}, // time on the brake
-    {0x4bad7e, 0xd8, 0xb6, 0xd8, &bikeStep}, // one-shot brake and throttle turn kicks
-    {0x4baf30, 0xd8, 0xb6, 0xd8, &bikeStep},
+    {0x4baf30, 0xd8, 0xb6, 0xd8, &bikeStep}, // throttle turn kick
     {0x4bb02b, 0xd8, 0xb6, 0xd8, &leanReleaseStep},
     {0x4bb08d, 0xd8, 0xa6, 0xd8, &bikeStep}, // boost time left
     {0x4bb115, 0xd9, 0x86, 0xd9, &bikeStep}, // velocity
@@ -1129,6 +1183,7 @@ const char* Install() {
         Call(0x4b2778, 0x4aba70, StepThrownRider),
         Call(0x4a84e5, 0x4136f0, WheelSpeed),
         Call(0x434241, 0x4321a0, OnTick<0x4321a0>), // model phases truncate to 12 bits after each add
+        Call(0x48b872, 0x4ab4f0, OnTick<0x4ab4f0>), // track oscillators reverse by a whole phase step
         Call(0x57250f, 0x56c070, TaskTime),
         Call(0x4c5efb, 0x4136c0, CameraTurnShare),
         Call(0x43e95d, 0x431c80, TowardsPoint),
@@ -1164,6 +1219,9 @@ const char* Install() {
     };
     const Hook slots[] = { // the same, for stored function pointers
         Call(0x63474c, 0x58ded0, RotateElement),
+        Call(0x6349fc, 0x597fc0, ScrollList),
+        Call(0x634a30, 0x597fc0, ScrollList),
+        Call(0x634a64, 0x597fc0, ScrollList),
         Call(0x61d224, 0x4b7790, SmoothRemote<0x4b7790>),
         Call(0x61d228, 0x4b6ad0, SmoothRemote<0x4b6ad0>),
         Call(0x62bd88, 0x5384b0, SmoothRemote<0x5384b0>),
@@ -1196,6 +1254,7 @@ const char* Install() {
     const Load loads[] = {
         {Call(0x4c2e46, 2772, AgeThrottle), 0x86ff}, {Call(0x4aaab0, 2772, AgeThrottle), 0x86ff},
         {Call(0x4c2f09, 2780, AgeBrake), 0x86ff},    {Call(0x4aaacd, 2780, AgeBrake), 0x86ff},
+        {Call(0x4bad7e, 1216, BrakeKick), 0xb6d8},
         {Call(0x4aab94, 2648, AgeLean), 0x86ff}, // player 4C303A counts edges, not elapsed time
         {Call(0x4c3056, 2656, AgeTurn), 0x86ff},     {Call(0x4aabb1, 2656, AgeTurn), 0x86ff},
         {Call(0x4be62a, 0x65e750, LoadPitchRate), 0x05db},
@@ -1204,6 +1263,7 @@ const char* Install() {
         {Call(0x4bc5fe, 0x616f54, BlendRiderPitch), 0x0dd8},
         {Call(0x4b6447, 0x65e750, RewindRemote), 0x3df7}, {Call(0x538bf5, 0x65e750, RewindRemote), 0x3df7},
         {Call(0x4b705e, 0x65e750, RemoteSpeed), 0x05db},
+        {Call(0x4b270e, 0x554, LocalFade), 0xa6d8}, // camera target moves from bike to thrown rider
         {Call(0x4b766b, 0x25c, RemoteFade), 0xa6d8},
     };
     for (const auto& [hook, opcode] : loads)
@@ -1221,8 +1281,6 @@ const char* Install() {
     if (std::memcmp(reinterpret_cast<void*>(clock), "\x51\xd9\x05\x58\x6f", 5)) return Unexpected(clock);
     constexpr uintptr_t parse = 0x40d0a0;
     if (std::memcmp(reinterpret_cast<void*>(parse), "\x83\xec\x08\x53\x55", 5)) return Unexpected(parse);
-    if (std::memcmp(reinterpret_cast<void*>(clearRefreshAndInterval), "\x89\x1d\x50\x55\x76\x00\x89\x1d\x54\x55\x76\x00", 12))
-        return Unexpected(clearRefreshAndInterval);
     for (const Hook& slot : slots)
         if (At<uint32_t>(slot.site) != slot.original) return Unexpected(slot.site);
     for (const Hook& task : tasks)
@@ -1278,24 +1336,35 @@ const char* Install() {
     for (const Hook& task : tasks) WriteBytes(task.site, &task.replacement, sizeof(task.replacement));
     Jump(clock, GameTime);
     Jump(parse, ParseMenu);
-    InstallVSync();
     RedirectCall(site, EndFrame);
+    installed = true;
+    std::strcpy(status, "installed; defaults to original 60 fps timing");
     return nullptr;
 }
 }
 
-// For a host loaded after us, which writes it to its log.
-extern "C" __declspec(dllexport) const char* MTXFPSUnlockStatus() { return status; }
-
-BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*) {
-    if (reason != DLL_PROCESS_ATTACH) return TRUE;
-    DisableThreadLibraryCalls(module);
+void InstallFpsUnlock(const FpsHost& callbacks) {
+    host = callbacks;
     LARGE_INTEGER ticks;
-    QueryPerformanceFrequency(&ticks);
+    if (!QueryPerformanceFrequency(&ticks) || ticks.QuadPart <= 0) {
+        Tell("off: no high-resolution performance counter");
+        return;
+    }
     frequency = ticks.QuadPart;
-    FindHost();
     if (SupportedGame()) Install();
     else std::strcpy(status, "off: not the MTX.exe it is made for");
     Tell(status);
-    return TRUE;
+}
+
+bool FpsLegacyPresent(const char* installDir) {
+    if (GetModuleHandleA("MTXFPSUnlock.asi")) return true;
+    if (!installDir || !*installDir) return false;
+    const DWORD attrs = GetFileAttributesA((std::string(installDir) + "\\MTXFPSUnlock.asi").c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+unsigned FpsTickCount() { return unsigned(Ticks()); }
+void FpsMenuRegistered() { menuRegistered = true; }
+bool FpsMenuAvailable() { return installed && menuReady && menuRegistered && host.fpsLimit; }
+int FpsVSyncChoice(int configuredAtStartup) {
+    return FpsMenuAvailable() && (configuredAtStartup == 1 || configuredAtStartup == 2) ? configuredAtStartup : 0;
 }

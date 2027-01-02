@@ -503,7 +503,7 @@ void EmitTheirs(const CamView& cv, float dt) {
         if (!t) for (Thrower& x : g_them) if (!x.id) { t = &x; x.id = r[i].id; break; }
         if (!t) return;
         float d2 = 0, v[3];
-        for (int k = 0; k < 3; ++k) { v[k] = t->known && dt > 0.001f ? (r[i].pos[k] - t->pos[k]) / dt : 0; t->pos[k] = r[i].pos[k]; d2 += (r[i].pos[k] - cv.pos[k]) * (r[i].pos[k] - cv.pos[k]); }
+        for (int k = 0; k < 3; ++k) { v[k] = t->known && dt > 0 ? (r[i].pos[k] - t->pos[k]) / dt : 0; t->pos[k] = r[i].pos[k]; d2 += (r[i].pos[k] - cv.pos[k]) * (r[i].pos[k] - cv.pos[k]); }
         const float fell = -t->vel[1], sp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
         if (!t->known || sp > 3000) { t->known = true; std::memset(t->vel, 0, sizeof t->vel); t->ground = 0; t->wasAir = r[i].air; continue; }   // new, or put back on the track
         for (int k = 0; k < 3; ++k) t->vel[k] += (v[k] - t->vel[k]) * std::min(dt * 20, 1.0f);
@@ -634,8 +634,10 @@ void DirtFrame(IDirect3DDevice9* d) {
         Move(dt);
         if (bike) EmitMine(world, dt);
         if (bike && seen) EmitTheirs(cv, dt);
-        if (seen && dt > 0.001f)
-            for (int i = 0; i < 3; ++i) { const float v = (cv.pos[i] - cam[i]) / dt; cam[i] = cv.pos[i]; camV[i] += ((std::fabs(v) < 3000 ? v : 0) - camV[i]) * 0.3f; }
+        if (seen && dt > 0) {
+            const float blend = 1 - std::pow(0.7f, dt * 60);
+            for (int i = 0; i < 3; ++i) { const float v = (cv.pos[i] - cam[i]) / dt; cam[i] = cv.pos[i]; camV[i] += ((std::fabs(v) < 3000 ? v : 0) - camV[i]) * blend; }
+        }
     }
     if (!g_n || !bike || !seen) return;
     IDirect3DTexture9* tex = Texture(d);

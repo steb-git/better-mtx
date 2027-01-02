@@ -24,6 +24,7 @@
 
 #include "brightness.h"
 #include "camera.h"
+#include "motion_history.h"
 #include "config.h"
 #include "terrain.h"
 #include "perf.h"
@@ -43,9 +44,7 @@ namespace {
 // forza horizon 6 in 60fps"): the blur follows the camera's real motion whenever you ride, turning included, so each
 // frame's smear bridges to the next one at any speed. (Before: none under ~7 mph, fading in up to ~24 mph.)
 
-struct Sample { double t; float p[3]; };
-Sample g_hist[16];
-int g_histN = 0, g_head = 0;
+MotionHistory g_cameraHistory;
 bool g_want = false;     // this frame gets the blur (decided at the frame start, for the depth buffer)
 // Paused (user 2026-12-21: "can we keep the blur even when on pause, and on the main menu?"): the camera stands still,
 // so the last moving frame's streaks are kept, frozen, behind the pause menu. The front end's 3D scenes blur by
@@ -86,32 +85,6 @@ constexpr int kLastStep = 3;
 // No streaks where the rider or the bike is shown close (user 2026-12-27: "the character select also has that motion blur, same goes to trick
 // book and bike select, can we turn them off for that scenarios only?")
 int Level() { return GameCloseUpMenu() || GameBuildingTrack() || GameTalking() ? 0 : Chosen(); }
-
-// The camera's velocity over about the last 0.1 s, from where it was drawn each frame. A jump (a cut, a respawn)
-// starts again.
-void TrackCamera(const CamView& v) {
-    const double t = CameraGameClock();
-    if (g_histN > 0) {
-        const Sample& a = g_hist[g_head];
-        const double dt = t - a.t;
-        const float d[3] = {v.pos[0] - a.p[0], v.pos[1] - a.p[1], v.pos[2] - a.p[2]};
-        if (dt <= 0.0005) return;
-        if (dt > 0.25 || std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / dt > 3000.0) g_histN = 0;
-    }
-    g_head = (g_head + 1) % 16;
-    g_hist[g_head] = {t, {v.pos[0], v.pos[1], v.pos[2]}};
-    g_histN = std::min(g_histN + 1, 16);
-    g_haveVel = false;
-    for (int i = 2; i < g_histN; ++i) {
-        const Sample& b = g_hist[(g_head - i + 16) % 16];
-        const double dt = t - b.t;
-        if (dt < 0.08 && i < g_histN - 1) continue;
-        if (dt <= 0.01) break;
-        for (int k = 0; k < 3; ++k) g_vel[k] = (float)((g_hist[g_head].p[k] - b.p[k]) / dt);
-        g_haveVel = true;
-        break;
-    }
-}
 
 void ToView(const CamView& v, const float w[3], bool point, float out[3]) {
     float d[3] = {w[0], w[1], w[2]};
@@ -338,7 +311,7 @@ bool RideBlurFrameStart() {
     g_want = false;
     g_frozen = false;
     if (Level() <= 0 || PhotoActive()) {
-        g_histN = 0;
+        g_cameraHistory.Clear();
         g_havePrevView = false;
         g_lastValid = false;
         return false;
@@ -396,10 +369,11 @@ void RideBlurBeforeUi(IDirect3DDevice9* dev) {
         return;
     }
     CamView cv;
-    if (!CameraView(cv)) { g_histN = 0; g_havePrevView = false; g_lastValid = false; PhotoFxSceneEnd(dev); return; }   // no camera (split screen: none)
-    TrackCamera(cv);
-    // the camera of the frame before, for the reprojection; this frame's becomes it
+    if (!CameraView(cv)) { g_cameraHistory.Clear(); g_havePrevView = false; g_lastValid = false; PhotoFxSceneEnd(dev); return; }   // no camera (split screen: none)
     const double tNow = CameraGameClock();
+    g_cameraHistory.Track(tNow, cv.pos);
+    g_haveVel = g_cameraHistory.Velocity(g_vel);
+    // the camera of the frame before, for the reprojection; this frame's becomes it
     const CamView pv = g_prevView;
     const bool havePrev = g_havePrevView;
     const double frameDt = tNow - g_prevViewT;

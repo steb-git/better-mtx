@@ -17,6 +17,7 @@
 #include "gpu_prof.h"
 #include "surface.h"
 #include "display.h"
+#include "../fps/fps.h"
 #include "flip.h"
 #include "brightness.h"
 #include "camera.h"
@@ -124,15 +125,22 @@ void Adjust(D3DPRESENT_PARAMETERS* pp, HWND focus) {
     if (w) { g_hwnd = w; KeysInstall(w); }
     g_bbW = pp->BackBufferWidth; g_bbH = pp->BackBufferHeight;
     // Vsync in every mode. The game asks for DEFAULT (vsync, the runtime's coarse wait); ONE is the documented
-    // "wait for every refresh" value. Vsync off tore in borderless (Windows shows a window covering the whole
-    // screen directly, without the compositor: user 2026-12-19) and isn't offered.
+    // "wait for every refresh" value. Explicit VSync Off may tear in borderless (Windows shows a window covering the whole
+    // screen directly, without the compositor: user 2026-12-19).
     // In a normal window it is the other way round (user 2026-12-27: "it stutters and im having immense dips"): Windows' compositor shows
     // the window and it can't tear, but Present with ONE waited up to two refreshes more, 28 ms a frame on the average with the game's
     // work at 4 ms: 30 fps. There Present doesn't wait; the 60 fps limiter paces it, in step with the screen (perf.cpp).
     // Borderless had the same (user's log 2026-12-27: 30-45 fps, Present 20-28 ms with the card's work at 5-7). It goes through the compositor too
     // now: its window is one row taller than the screen (PlaceWindow), so Windows doesn't show it directly and it can't tear.
     static UINT own = pp->PresentationInterval;
-    if (g_cfg.preciseFrameLimiter && own == D3DPRESENT_INTERVAL_DEFAULT)
+    // Capture the chosen INI value independently of the menu gate: device creation may precede QB parsing.
+    // Until the native Camera page is verified, use Auto. A later device reset can apply the captured choice.
+    static const int syncAtStart = g_cfg.vsync;   // at startup only (restart for VSync)
+    const int syncChoice = FpsVSyncChoice(syncAtStart);
+    static_assert(FpsPresentationInterval(1, 0) == D3DPRESENT_INTERVAL_ONE &&
+                  FpsPresentationInterval(2, 0) == D3DPRESENT_INTERVAL_IMMEDIATE);
+    if (syncChoice) pp->PresentationInterval = FpsPresentationInterval(syncChoice, pp->PresentationInterval);
+    else if (g_cfg.preciseFrameLimiter && own == D3DPRESENT_INTERVAL_DEFAULT)
         pp->PresentationInterval = g_mode != Mode::Fullscreen && !(g_test.on && g_test.oldSync) ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE;
     // Spare pictures: with one, Present waited up to 50 ms for the card to be done with it while the desktop or another program had the
     // card. Measured with such a load: 50 of 600 pictures late with 1, 1-3 with 3 (and the even hand-over in perf.cpp).

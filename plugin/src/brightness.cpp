@@ -10,6 +10,7 @@
 //    a full-screen blend pass there scales the world only.
 #include "gpu_prof.h"
 #include "brightness.h"
+#include "../fps/fps.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -129,6 +130,7 @@ const Register_t RegisterCFuncs = (Register_t)0x409680;
 void __cdecl RegisterHook(const void* table, int count) {
     RegisterCFuncs(table, count);
     RegisterCFuncs(g_funcs, (int)(sizeof g_funcs / sizeof g_funcs[0]));
+    FpsMenuRegistered();
 }
 
 // ---- UI: scale vertex colours -------------------------------------------------------------

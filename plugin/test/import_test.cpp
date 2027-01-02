@@ -98,6 +98,51 @@ int main(int argc, char** argv) {
         Check("packed: a good one is unpacked", std::string(plain.begin(), plain.end()) == "good!!!!");
         Check("packed: one that claims 4 GB gives only what it holds", Lzss(packed, sizeof packed, 0xF0000000u).size() == 8);
     }
+    // Native FPS migration: do not activate variable timing for the old experimental default, nor reset
+    // the player's deliberate values after the native option has been initialized. No real user INI.
+    {
+        const std::string dir = t + "\\fps-config", ini = dir + "\\" BMTX_FILE ".ini";
+        CreateDirectoryA(dir.c_str(), nullptr);
+        g_cfg = Config{};
+        Check("FPS settings: new INI defaults to original 60", LoadConfig(dir) == SettingsResult::Created && g_cfg.fpsLimit == 60);
+        Check("FPS settings: fresh INI marked", GetPrivateProfileIntA("Display", "NativeFPSLimit", 0, ini.c_str()) == 1);
+        Check("FPS settings: prepare old experimental defaults", WritePrivateProfileStringA("Display", "NativeFPSLimit", nullptr, ini.c_str()) &&
+            WritePrivateProfileStringA("Display", "FPSLimit", "1", ini.c_str()) && WritePrivateProfileStringA("Display", "VSync", "2", ini.c_str()) &&
+            WritePrivateProfileStringA("Unrelated", "Keep", "yes", ini.c_str()));
+        g_cfg = Config{};
+        Check("FPS settings: old ambiguous Display reset; VSync kept", LoadConfig(dir) == SettingsResult::Existing && g_cfg.fpsLimit == 60 && g_cfg.vsync == 2 &&
+            GetPrivateProfileIntA("Display", "FPSLimit", 0, ini.c_str()) == 60 && GetPrivateProfileIntA("Display", "NativeFPSLimit", 0, ini.c_str()) == 1);
+        char kept[16]{};
+        GetPrivateProfileStringA("Unrelated", "Keep", "", kept, sizeof kept, ini.c_str());
+        Check("FPS settings: migration leaves unrelated INI data untouched", !std::strcmp(kept, "yes"));
+        g_cfg.fpsLimit = 1;
+        Check("FPS settings: explicit native Display saved", SaveConfig(g_cfg));
+        g_cfg = Config{};
+        Check("FPS settings: explicit Display survives restart", LoadConfig(dir) == SettingsResult::Existing && g_cfg.fpsLimit == 1 && g_cfg.vsync == 2);
+        Check("FPS settings: prepare deliberate old preset", WritePrivateProfileStringA("Display", "NativeFPSLimit", nullptr, ini.c_str()) &&
+            WritePrivateProfileStringA("Display", "FPSLimit", "144", ini.c_str()));
+        g_cfg = Config{};
+        Check("FPS settings: deliberate old preset preserved", LoadConfig(dir) == SettingsResult::Existing && g_cfg.fpsLimit == 144 && g_cfg.vsync == 2 &&
+            GetPrivateProfileIntA("Display", "NativeFPSLimit", 0, ini.c_str()) == 1);
+    }
+    // Optional real fixture: supply the newly patched owned retail qb.pre. The archive is read-only.
+    if (argc > 2) {
+        Bytes b;
+        uint16_t ver;
+        std::vector<PreEntry> es;
+        const bool ok = ReadFileAll(argv[2], b) && Sha256(b) == kQbRetailFull && ParsePre(b, ver, es);
+        Check("FPS qb.pre: exact new retail hash", ok);
+        if (ok) {
+            Check("FPS qb.pre: inverse matches old trusted retail result", VerifyBeforeFps(ver, es, kQbRetailBeforeFps));
+            Check("FPS qb.pre: cannot match unrelated previous hash", !VerifyBeforeFps(ver, es, kQbFull2));
+            auto altered = es;
+            for (auto& e : altered) if (EndsWith(e.name, "\\motoxmenusmain.qb")) {
+                auto at = std::search(e.raw.begin(), e.raw.end(), kSettingsDefs, kSettingsDefs + sizeof kSettingsDefs);
+                if (at != e.raw.end()) *at ^= 1;
+            }
+            Check("FPS qb.pre: altered definitions refused", !VerifyBeforeFps(ver, altered, kQbRetailBeforeFps));
+        }
+    }
     std::printf(g_bad ? "%d FAILED\n" : "all passed\n", g_bad);
     return g_bad ? 1 : 0;
 }

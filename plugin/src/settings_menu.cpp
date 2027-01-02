@@ -3,6 +3,7 @@
 // option names and list lengths). Values are list indexes; this file maps them to the settings.
 // All calls come from the game's script interpreter, i.e. the game thread.
 #include "settings_menu.h"
+#include "../fps/fps.h"
 
 #include <windows.h>
 
@@ -130,6 +131,10 @@ Opt g_opts[] = {
     {"field_of_view", 9, [] { return std::clamp(g_edit.fovOffset / 5 + 2, 0, 8); }, [](int v) { g_edit.fovOffset = (v - 2) * 5; }},
     {"extra_cameras", 2, [] { return g_edit.extraCameras ? 1 : 0; }, [](int v) { g_edit.extraCameras = v != 0; }},
     {"camera_motion", 11, [] { return std::clamp(g_edit.cameraMotion, 0, 10); }, [](int v) { g_edit.cameraMotion = v; }},
+    {"fps_limit", kFpsLimitCount, [] { return FpsMenuAvailable() ? FpsLimitIndex(g_edit.fpsLimit) : 0; },
+     [](int v) { if (FpsMenuAvailable()) g_edit.fpsLimit = kFpsLimits[v]; }},
+    {"vsync", 3, [] { return FpsMenuAvailable() ? g_edit.vsync : 0; },
+     [](int v) { if (FpsMenuAvailable()) g_edit.vsync = v; }},
     // Advanced Display: on / off; the ini keeps the levels (SpeedBlur 1-3, SoftShadows 1-2) for whoever wants them
     {"speed_blur", 11, [] { return std::clamp(g_edit.speedBlur, 0, 10); }, [](int v) { g_edit.speedBlur = v; }},   // Off, 1..10
     {"soft_shadows", 2, [] { return g_edit.softShadows > 0 ? 1 : 0; },
@@ -198,21 +203,7 @@ static void LookNow() {
     auto set = [](auto& dst, const auto& src) { if (dst != src) { dst = src; g_lookChanged = true; } };
     set(c.realisticLighting, e.realisticLighting); set(c.surfaceDetail, e.surfaceDetail); set(c.sunRays, e.sunRays); set(c.groundFog, e.groundFog);
     set(c.extraDirt, e.extraDirt); set(c.vignette, e.vignette); set(c.softShadows, e.softShadows); set(c.smoothEdges, e.smoothEdges);
-    set(c.contrast, e.contrast); set(c.sharpening, e.sharpening); set(c.frameRate, e.frameRate); set(c.speedBlur, e.speedBlur); set(c.fovOffset, e.fovOffset);
-}
-// The FPS unlock's two rows (plugin/fps) are its own; the values are kept with ours, in the same file, and saved like ours when the page is left.
-static int* UnlockOption(Config& c, const char* name) {
-    return !std::strcmp(name, "fpsLimit") ? &c.fpsLimit : !std::strcmp(name, "vsync") ? &c.vsync : nullptr;
-}
-extern "C" __declspec(dllexport) int BetterMTXGetOption(const char* name) {
-    const int* v = UnlockOption(g_cfg, name);
-    return v ? *v : 0;
-}
-extern "C" __declspec(dllexport) void BetterMTXSetOption(const char* name, int value) {
-    int* v = UnlockOption(g_cfg, name);
-    if (!v || *v == value) return;
-    *v = *UnlockOption(g_edit, name) = value;
-    g_dirty = g_lookChanged = true;
+    set(c.contrast, e.contrast); set(c.sharpening, e.sharpening); set(c.frameRate, e.frameRate); set(c.fpsLimit, e.fpsLimit); set(c.speedBlur, e.speedBlur); set(c.fovOffset, e.fovOffset);
 }
 static void ResetEdit() {
     g_edit = g_cfg;
@@ -373,6 +364,8 @@ bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
     set(c.fovOffset, e.fovOffset);
     set(c.extraCameras, e.extraCameras);
     set(c.cameraMotion, e.cameraMotion);
+    set(c.fpsLimit, e.fpsLimit);
+    set(c.vsync, e.vsync);   // read when the device is first created (restart)
     set(c.speedBlur, e.speedBlur);   // read live by ride_blur.cpp
     set(c.softShadows, e.softShadows);   // read live by shadows.cpp
     set(c.smoothEdges, e.smoothEdges);   // read live by photo_fx.cpp

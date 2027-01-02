@@ -48,8 +48,9 @@ const char* kQbBright = "8c764866158f01276da1d28f9828df5565d69a54e9ec64ef42944a4
 const char* kQbFull = "b8a1474b9b131625a53a5c6ca2963b0f527c80322af090b4c4eb1580002d0d44";     // + brightness sliders (1.1)
 // The retail 2004 data (compressed archive; the v0.1 community data above is a rebuilt copy).
 const char* kQbRetail = "a4b258867eb4ff6950d3b3a4156388c519828996e0ba7a795370cfca6e15c189";
-const char* kQbRetailFull = "e3cca16c6a717e8a316151dc27128f45ce106a5086d8156fed8fe6de8966d1e7";   // retail + all (1.7: Steering > Mouse; 1.6: Units, Trigger Calibration, the logo)
-const char* kQbFull2 = "3d6d2c29b0d9b959bba309220de36d369423b5b8f398872b177d19a2d0d3ee20";    // + Better MTX settings page (1.7: Steering > Mouse; 1.6: Units, Trigger Calibration, the logo)
+const char* kQbRetailFull = "3cd6129d8f028990e296fa911cedb6ff7b16ab94a0bfd6d2d169b9553d9b8be2";   // retail + all, native FPS Limit / VSync
+const char* kQbRetailBeforeFps = "e3cca16c6a717e8a316151dc27128f45ce106a5086d8156fed8fe6de8966d1e7";
+const char* kQbFull2 = "3d6d2c29b0d9b959bba309220de36d369423b5b8f398872b177d19a2d0d3ee20";    // legacy known result before native FPS rows
 // 1.7 test builds: before Steering > Mouse, and the team's 1.7.0-pre1 (without Supersampling and Sharpening)
 const char* const kQb17Tests[] = {"42a4ab92245cfbd16784ede71bd4b4c0333d3e122be55bf61760fb426f86a34d", "7cb2b8286a7002ed8b92a584862a4d0bd7a68d7a7fc20c2a7c222460bd57148c",
                                   "51d3b1f8a8784992dfff2b005d059651255ea5a4aa8ff1378ea7170f6b8fa081", "058c883817e8700d19cc3fb4410af65db18a27264c9d107d38fbfc31d950b672"};
@@ -742,12 +743,42 @@ int KeepModFiles(const Bytes& cur, Bytes& orig) {
     return kept;
 }
 
+// Independently validate a known pre-FPS community-built archive without guessing its new hash.
+// First reconstruct the old generated definitions using ONLY the exact unique additions, then replace
+// the complete new definitions/names in a copy of the one changed script. All other bytes must yield
+// the already trusted SHA of the preceding Setup result. The original candidate is never modified.
+template<size_t N>
+bool ReplaceUnique(Bytes& b, const uint8_t (&from)[N], const Bytes& to = {}) {
+    auto first = std::search(b.begin(), b.end(), from, from + N);
+    if (first == b.end() || std::search(first + 1, b.end(), from, from + N) != b.end()) return false;
+    const size_t at = first - b.begin();
+    b.erase(first, first + N);
+    b.insert(b.begin() + at, to.begin(), to.end());
+    return true;
+}
+
+bool VerifyBeforeFps(uint16_t ver, std::vector<PreEntry> es, const char* expected) {
+    Bytes defs(kSettingsDefs, kSettingsDefs + sizeof kSettingsDefs), names(kSettingsNames, kSettingsNames + sizeof kSettingsNames);
+    if (!ReplaceUnique(defs, kFpsLimitList) || !ReplaceUnique(defs, kFpsVSyncList) ||
+        !ReplaceUnique(defs, kFpsLimitRow) || !ReplaceUnique(defs, kFpsVSyncRow) ||
+        !ReplaceUnique(names, kFpsLimitListName) || !ReplaceUnique(names, kFpsVSyncListName) ||
+        !ReplaceUnique(names, kFpsLimitName) || !ReplaceUnique(names, kFpsVSyncName)) return false;
+    int menus = 0;
+    for (auto& e : es) {
+        if (!EndsWith(e.name, "\\motoxmenusmain.qb")) continue;
+        if (++menus != 1 || e.csize || e.size != e.raw.size() ||
+            !ReplaceUnique(e.raw, kSettingsDefs, defs) || !ReplaceUnique(e.raw, kSettingsNames, names)) return false;
+        e.size = (uint32_t)e.raw.size();
+    }
+    return menus == 1 && Sha256(BuildPre(ver, es)) == expected;
+}
+
 void PatchQb(const std::string& game) {
     std::string path = game + "\\data\\pre\\qb.pre";
     Bytes b;
     if (!ReadFileAll(path, b)) { Fail("cannot read data\\pre\\qb.pre"); return; }
     std::string h = Sha256(b);
-    if (h == kQbFull2 || h == kQbRetailFull) { Say("  qb.pre: menu changes already applied"); return; }
+    if (h == kQbRetailFull) { Say("  qb.pre: menu changes already applied"); return; }
     {   // this version's patch with the PSP layer on top (ApplyPspLayer re-checks the layer itself)
         Bytes m;
         if (ReadFileAll(PspMarker(path), m) && std::string(m.begin(), m.end()) == h && !HasOldSettingsPage(b)) {
@@ -779,11 +810,11 @@ void PatchQb(const std::string& game) {
         }
         h = Sha256(b);
         upgrade = true;
-        DeleteFileA(PatchedMarker(path).c_str());
     }
     const std::string marker0 = ReadMarker(path);
     const bool known = h == kQbOrig || h == kQbBright || h == kQbFull || h == kQbRetail;
-    const char* expect = h == kQbRetail ? kQbRetailFull : kQbFull2;               // known files: exact result
+    const bool knownRetail = h == kQbRetail;
+    const bool knownLegacy = known && !knownRetail;
     const bool ourOld = upgrade || h == kQbBright || h == kQbFull || (!marker0.empty() && h == marker0);   // earlier install
     uint16_t ver;
     std::vector<PreEntry> es;
@@ -842,7 +873,9 @@ void PatchQb(const std::string& game) {
         Say("    (Game/UI brightness is still on the " BMTX_NAME " page and in " BMTX_FILE ".ini)");
     }
     Bytes out = BuildPre(ver, es);
-    if (known && Sha256(out) != expect) { Fail("qb.pre result does not match the expected patch (%s); left unchanged", Sha256(out).c_str()); return; }
+    if ((knownRetail && Sha256(out) != kQbRetailFull) || (knownLegacy && !VerifyBeforeFps(ver, es, kQbFull2))) {
+        Fail("qb.pre result does not match the expected patch (%s); left unchanged", Sha256(out).c_str()); return;
+    }
     {   // the archive we built must read back with the same entries
         uint16_t v2;
         std::vector<PreEntry> chk;
@@ -852,7 +885,7 @@ void PatchQb(const std::string& game) {
     if (!(ourOld && !modFiles && Exists(path + ".mtxe-backup")) && !Backup(path, b)) return;
     if (!WriteFileAll(path, out)) { Fail("cannot write qb.pre: %s", ErrText(g_lastErr).c_str()); return; }
     std::string marker = PatchedMarker(path);
-    if (known) DeleteFileA(marker.c_str());
+    if (knownRetail) DeleteFileA(marker.c_str()); // exact precomputed hash; legacy verified by reversing rows, record its new hash
     else {
         std::string hs = Sha256(out);
         if (!WriteFileAll(marker, Bytes(hs.begin(), hs.end()))) Fail("could not write %s", marker.c_str());
@@ -888,10 +921,16 @@ bool IsOurQb(const std::string& path, const std::string& hc) {
     Bytes pm;
     if (ReadFileAll(PspMarker(path), pm) && std::string(pm.begin(), pm.end()) == hc) return true;
     for (const char* t : kQb17Tests) if (hc == t) return true;
-    return hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
+    if (hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbRetailBeforeFps || hc == kQbFull2Old ||
            hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 ||
            hc == kQbFull2V14 || hc == kQbRetailFullV14 || hc == kQbFull2V141 || hc == kQbRetailFullV141 ||
-           hc == kQbFull2V160 || hc == kQbRetailFullV160 || hc == kQbFull2V150 || hc == kQbRetailFullV150 || hc == kQbFull2V150t || hc == kQbRetailFullV150t || hc == kQbFull2V150t2 || hc == kQbRetailFullV150t2 || hc == kQbFull2V150t3 || hc == kQbRetailFullV150t3 || (!mk.empty() && hc == mk);
+           hc == kQbFull2V160 || hc == kQbRetailFullV160 || hc == kQbFull2V150 || hc == kQbRetailFullV150 || hc == kQbFull2V150t || hc == kQbRetailFullV150t || hc == kQbFull2V150t2 || hc == kQbRetailFullV150t2 || hc == kQbFull2V150t3 || hc == kQbRetailFullV150t3 || (!mk.empty() && hc == mk)) return true;
+    // Even if writing the legacy result's marker failed, its exact previous digest still proves it is
+    // our patch. Do not lose the ability to restore the original backup just because the marker is absent.
+    Bytes current;
+    uint16_t ver;
+    std::vector<PreEntry> es;
+    return ReadFileAll(path, current) && Sha256(current) == hc && ParsePre(current, ver, es) && VerifyBeforeFps(ver, std::move(es), kQbFull2);
 }
 
 void Restore(const std::string& path, const char* label, bool isExe) {
@@ -1132,6 +1171,8 @@ void Install(const std::string& game, const std::string& self) {
     PatchExe(game);
     WriteMenuLogo(game);   // before the menu scripts that load it
     PatchQb(game);
+    if (Exists(game + "\\MTXFPSUnlock.asi"))
+        Say("  remove the obsolete experimental MTXFPSUnlock.asi companion before running the game (FPS options are now built in)");
     if (HasPspContent(game)) ApplyPspLayer(game);
     if (Exists(game + "\\" kWsFix ".asi")) {
         std::string ini = game + "\\" kWsFix ".ini";

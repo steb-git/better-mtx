@@ -191,8 +191,9 @@ static void Tick() {
     if (!f.QuadPart) QueryPerformanceFrequency(&f);
     QueryPerformanceCounter(&now);
     const float dt = (float)((double)(now.QuadPart - was.QuadPart) / f.QuadPart);
+    if (dt <= 0.001f) return;   // keep the elapsed time for the next rider sample
     was = now;
-    if (NetGame() && dt > 0.001f) {
+    if (NetGame()) {
         ListedBike o[8];
         const int n = CameraOtherRiders(o, 8);
         uint8_t *me = PlayerRider(), *part = me ? *(uint8_t**)(me + 0x34C) : nullptr, *mine = part ? *(uint8_t**)(part + 0x558) : nullptr;

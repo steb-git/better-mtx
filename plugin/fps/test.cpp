@@ -1,9 +1,24 @@
 // Runs the main loop and limiter of a mapped MTX.exe against the FPS plugin; the rest of the simulation and drawing are stand-ins.
 // usage: fps-test.exe MTX.exe [menu.qb]
 #include "fps.cpp"
+#include "../src/motion_history.h"
+#include "../src/menu_presses.h"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+
+// Windows requires contiguous, page-aligned PE sections. The image base
+// is 0x3f0000, the zero-filled section starts after the headers at 0x3f1000,
+// and its 0xf000-byte prefix places mtxImage at the retail game's 0x400000.
+// The code section immediately follows the reserved range at 0x7a8000.
+extern "C" BYTE mtxImage[], mtxImageEnd[];
+asm(".section .mtxmap,\"bw\"\n"
+    ".globl _mtxImage, _mtxImageEnd\n"
+    ".space 0xf000\n"
+    "_mtxImage:\n"
+    ".space 0x3a8000\n"
+    "_mtxImageEnd:\n"
+    ".text\n");
 
 namespace {
 #define CHECK(condition) do { if (!(condition)) { std::printf("line %d: %s\n", __LINE__, #condition); std::exit(1); } } while (0)
@@ -21,22 +36,50 @@ std::vector<BYTE> ReadAll(const char* path) {
 }
 
 void Map(const char* path) {
-    const auto base = static_cast<BYTE*>(VirtualAlloc(reinterpret_cast<void*>(0x400000), 0x3a8000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    CHECK(base);
+    constexpr size_t imageSize = 0x3a8000;
+    auto* const base = mtxImage;
+    CHECK(reinterpret_cast<uintptr_t>(base) == 0x400000);
+    CHECK(reinterpret_cast<uintptr_t>(mtxImageEnd) - reinterpret_cast<uintptr_t>(base) == imageSize);
     const auto file = ReadAll(path);
-    const auto header = reinterpret_cast<const IMAGE_NT_HEADERS*>(file.data() + reinterpret_cast<const IMAGE_DOS_HEADER*>(file.data())->e_lfanew);
+    CHECK(file.size() >= sizeof(IMAGE_DOS_HEADER));
+    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(file.data());
+    CHECK(dos->e_magic == IMAGE_DOS_SIGNATURE && dos->e_lfanew >= 0);
+    const auto pe = size_t(dos->e_lfanew);
+    CHECK(pe <= file.size() && sizeof(IMAGE_NT_HEADERS) <= file.size() - pe);
+    const auto header = reinterpret_cast<const IMAGE_NT_HEADERS*>(file.data() + pe);
+    CHECK(header->Signature == IMAGE_NT_SIGNATURE && header->FileHeader.Machine == IMAGE_FILE_MACHINE_I386);
     CHECK(header->FileHeader.TimeDateStamp == 0x416ee5b7);
+    CHECK(header->OptionalHeader.ImageBase == 0x400000);
+    CHECK(header->OptionalHeader.SizeOfImage == imageSize);
+    CHECK(header->OptionalHeader.AddressOfEntryPoint == 0x1fd649);
+    const auto sections = pe + offsetof(IMAGE_NT_HEADERS, OptionalHeader) + header->FileHeader.SizeOfOptionalHeader;
+    CHECK(sections <= file.size() && header->FileHeader.NumberOfSections <= (file.size() - sections) / sizeof(IMAGE_SECTION_HEADER));
+    DWORD protection;
+    if (!VirtualProtect(base, imageSize, PAGE_EXECUTE_READWRITE, &protection)) {
+        std::printf("Could not protect the reserved MTX image section (Win32 error %lu)\n", GetLastError());
+        std::exit(1);
+    }
     auto section = IMAGE_FIRST_SECTION(header);
-    for (int i = 0; i < header->FileHeader.NumberOfSections; ++i, ++section)
-        std::memcpy(base + section->VirtualAddress, file.data() + section->PointerToRawData, std::min(section->SizeOfRawData, section->Misc.VirtualSize));
+    for (int i = 0; i < header->FileHeader.NumberOfSections; ++i, ++section) {
+        const auto size = std::min(section->SizeOfRawData, section->Misc.VirtualSize);
+        CHECK(section->VirtualAddress <= imageSize && size <= imageSize - section->VirtualAddress);
+        CHECK(section->PointerToRawData <= file.size() && size <= file.size() - section->PointerToRawData);
+        std::memcpy(base + section->VirtualAddress, file.data() + section->PointerToRawData, size);
+    }
     auto import = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + header->OptionalHeader.DataDirectory[1].VirtualAddress);
     for (; import->Name; ++import) {
-        const auto library = GetModuleHandleA(reinterpret_cast<char*>(base + import->Name));
+        const char* libraryName = reinterpret_cast<char*>(base + import->Name);
+        auto library = GetModuleHandleA(libraryName);
+        // Native Windows may not have loaded every system library used by the fixture.
+        // Resolve system DLLs from System32, not third-party game libraries or the CWD.
+        if (!library) library = LoadLibraryExA(libraryName, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!library) continue;
         auto name = reinterpret_cast<uintptr_t*>(base + (import->OriginalFirstThunk ? import->OriginalFirstThunk : import->FirstThunk));
         for (auto entry = reinterpret_cast<uintptr_t*>(base + import->FirstThunk); *name; ++name, ++entry)
             if (!(*name >> 31)) *entry = reinterpret_cast<uintptr_t>(GetProcAddress(library, reinterpret_cast<char*>(base + *name + 2)));
     }
+    CHECK(FlushInstructionCache(GetCurrentProcess(), base, imageSize));
+    std::puts("native MTX fixture mapped into reserved 0x400000-0x7a7fff section");
 }
 
 template<class Function>
@@ -64,15 +107,14 @@ void HostLimiter() {
 }
 int HostCap() { return hostCap; }
 void HostFrame(double milliseconds) { hostFrame = milliseconds; }
-int& HostValue(const char* name) { return std::strcmp(name, "vsync") ? hostLimit : hostVSync; }
-int HostOption(const char* name) {
+int HostLimit() {
     // Switch between the original and our timing while the game runs
-    if (switchEvery && !std::strcmp(name, "fpsLimit")) return Now() * 1000 / frequency / switchEvery % 2 ? 144 : 60;
-    return HostValue(name);
+    if (switchEvery) return Now() * 1000 / frequency / switchEvery % 2 ? 144 : 60;
+    return hostLimit;
 }
-void HostSetOption(const char* name, int value) { HostValue(name) = value; }
+int HostVSync() { return hostVSync; }
 void HostLog(const char* text) { hostLog = text; }
-constexpr Host testHost{HostLimiter, HostCap, HostFrame, HostOption, HostSetOption, HostLog};
+constexpr FpsHost testHost{HostLimiter, HostCap, HostFrame, HostLimit, HostVSync, HostLog};
 
 BYTE loop[0x200];
 uint32_t lastClock;
@@ -191,7 +233,7 @@ void TestRotation() {
     const auto nativeCall = At<int32_t>(0x422b0d);
     RedirectCall(0x422b0c, Nothing);
     const auto untouched = Code();
-    CHECK(Install() && std::strstr(MTXFPSUnlockStatus(), "0x422B0C") && Code() == untouched);
+    CHECK(Install() && std::strstr(status, "0x422B0C") && Code() == untouched);
     if (std::getenv("MTX_TEST_HOST_FIRST")) {
         host = testHost;
         RedirectCall(0x422b0c, HostLimiter);
@@ -199,17 +241,18 @@ void TestRotation() {
     // Any other surprise is named too, and nothing is half done
     At<BYTE>(0x4ef2e5) = 0x90;
     const auto surprised = Code();
-    CHECK(Install() && std::strstr(MTXFPSUnlockStatus(), "0x4EF2E5") && Code() == surprised);
+    CHECK(Install() && std::strstr(status, "0x4EF2E5") && Code() == surprised);
     At<BYTE>(0x4ef2e5) = 0xe8;
     const auto original = Code();
     CHECK(!Install());
     host = testHost;
-    // At 60 the game runs its own code: only the pacing call, the clock's detour, the menu, VSync and the network tasks differ.
+    FpsMenuRegistered();
+    // At 60 the game runs its own code: only the pacing call, the clock's detour, the menu observer and the network tasks differ.
     const auto fixed = Code();
     for (size_t i = 0; i < original.size(); ++i) {
         const uintptr_t address = codeStart + i;
         bool ours = false;
-        for (const auto& [start, size] : {std::pair<uintptr_t, size_t>{0x422b0c, 5}, {0x56bed0, 5}, {0x40d0a0, 5}, {0x5b8e56, 12}, {0x42c755, 4}, {0x4911bb, 4}})
+        for (const auto& [start, size] : {std::pair<uintptr_t, size_t>{0x422b0c, 5}, {0x56bed0, 5}, {0x40d0a0, 5}, {0x42c755, 4}, {0x4911bb, 4}})
             ours |= address >= start && address < start + size;
         CHECK(ours || original[i] == fixed[i]);
     }
@@ -559,6 +602,37 @@ float markerY;
 void __fastcall SetVisible(void*, int, int) {}
 void __fastcall DrawMarker(void*, int, float* matrix, int, int, int) { markerY = matrix[13]; }
 
+void TestListScroll() {
+    for (uintptr_t slot : {0x6349fc, 0x634a30, 0x634a64}) {
+        alignas(16) BYTE list[432] = {}, parent[432] = {}, item[432] = {};
+        *reinterpret_cast<BYTE**>(list + 376) = parent;
+        *reinterpret_cast<BYTE**>(parent + 76) = item;
+        *Fields(parent, 152) = *Fields(item, 152) = 1;
+        *Fields(list, 412) = -1;
+        *Fields(list, 408) = *Fields(item, 328) = 40;
+        *Fields(item, 320) = -1;
+        *Fields(list, 400) = 8;
+        for (int parts : {1, 4, 25}) {
+            for (float target : {16.f, 0.f}) {
+                *Fields(item, 196) = target;
+                for (int i = 1; i <= 3 * parts; ++i) {
+                    Advance(1.f / parts);
+                    ThisCall<void>(At<uintptr_t>(slot), list);
+                    const float distance = std::min(16.f, 8.f * i / parts);
+                    CHECK(std::fabs(*Fields(parent, 196) + (target ? distance : 16 - distance)) < 0.0001f);
+                    CHECK(*Fields(list, 400) == 8);
+                }
+            }
+        }
+        *Fields(list, 400) = 10000;
+        *Fields(item, 196) = 600;
+        Advance(0.04f);
+        ThisCall<void>(At<uintptr_t>(slot), list);
+        CHECK(*Fields(parent, 196) == -600);
+    }
+    std::puts("native list scrolling, reversal and instant selection ok");
+}
+
 void TestMarker() {
     Replace(0x583be0, +[](int) { return 0; }); // no viewport
     Replace(0x57a760, SetVisible);
@@ -761,6 +835,20 @@ void TestRiderPose() {
             }
             CHECK(std::fabs(*Fields(skeleton, 40) - (phase ? 0.05f : 0.045f)) < 1e-5f);
             CHECK(std::fabs(*Fields(skeleton, 52) - (phase ? 0.1f : 0.09f)) < 1e-5f);
+        }
+    }
+    for (int fps : {60, 700, 1500}) {
+        SetVariable(fps != 60);
+        *Fields(bike, 2216) = 0.5f;
+        *Fields(bike, 2224) = 0.25f;
+        for (int i = 0; i < fps / 5; ++i) {
+            // First contact, then sustained ground with a neutral pose target.
+            *reinterpret_cast<int*>(bike + 2600) = -2 * (i * 60 / fps);
+            Advance(60.f / fps);
+            ThisCall<void>(0x4bc2a0, bike);
+            const float decay = std::pow(0.9f, (i + 1) * 60.f / fps);
+            CHECK(std::fabs(*Fields(skeleton, 40) - 0.5f * decay) < 1e-5f);
+            CHECK(std::fabs(*Fields(skeleton, 52) - 0.25f * decay) < 1e-5f);
         }
     }
 }
@@ -998,7 +1086,7 @@ void TestPlayerControls() {
     auto turnLost = [&] {
         *Fields(bytes, 88) = 0;
         ThisCall<void>(0x4baa60, bike);
-        return -*Fields(bytes, 88) * bikeStep;
+        return -*Fields(bytes, 88) * (variable ? bikeStep : *Fields(bytes, 1216));
     };
     controlsForTrick[580 / 4] = 128;
     steer();
@@ -1010,6 +1098,68 @@ void TestPlayerControls() {
     bike[2648 / 4] = 1;
     leanReleaseStep = 1 / 60.f; // AI: the age stays above zero for whole ticks
     CHECK(std::fabs(turnLost() - 0.5f * 0.25f) < 1e-5f);
+    // Exercise the real control and torque paths, not just the input timer.
+    table[26] = reinterpret_cast<void*>(+[]() { return 0; });
+    throttle = 255;
+    *Fields(bytes, 2908) = 1.5f;
+    *Fields(bytes, 1428) = 10;
+    for (int fps : {60, 700, 1500}) {
+        SetVariable(fps != 60);
+        for (int stick : {0, 255}) {
+            controlsForTrick[580 / 4] = stick;
+            sinceTick = 0;
+            // Hold both past the native half-second throttle-turn window.
+            controlsForTrick[364 / 4] = 255;
+            for (int i = 0; i < fps * 3 / 5; ++i) {
+                Advance(60.f / fps);
+                ThisCall<void>(Target(0x4c3606), bike, 1);
+                turnLost();
+            }
+            controlsForTrick[364 / 4] = 0;
+            Advance(60.f / fps);
+            ThisCall<void>(Target(0x4c3606), bike, 1);
+            for (int tap = 0; tap < 4; ++tap) {
+                float impulse = 0;
+                for (int i = 0; i < fps / 10; ++i) {
+                    controlsForTrick[364 / 4] = i < fps / 20 ? 255 : 0;
+                    // A donut can end after the press but before the next tick.
+                    const bool donut = tap == 3 && fps > 60 && !i;
+                    *Fields(bytes, 1428) = donut ? 0.f : 10.f;
+                    Advance(60.f / fps);
+                    ThisCall<void>(Target(0x4c3606), bike, 1);
+                    CHECK((*Fields(bytes, 2672) != 0) == donut);
+                    const float torque = turnLost();
+                    if (i < fps / 20) impulse += torque;
+                }
+                CHECK(std::fabs(impulse - (stick ? 1.5f : -1.5f)) < 1e-5f);
+            }
+        }
+    }
+    // Feed the resulting yaw back through the game's donut threshold. A full
+    // native push crosses it, then the next push waits until yaw drops again.
+    At<float>(0x6d3dc8) = 2.5f;
+    At<float>(0x6d3dc4) = 5400.f;
+    *Fields(bytes, 1428) = *Fields(bytes, 1432) = 0;
+    controlsForTrick[364 / 4] = 255;
+    for (int fps : {60, 144, 700, 1500}) {
+        SetVariable(fps != 60);
+        for (int stick : {0, 255}) {
+            controlsForTrick[580 / 4] = stick;
+            sinceTick = 0;
+            float& yaw = *Fields(bytes, 72);
+            yaw = 0;
+            const float push = stick ? -3.75f : 3.75f;
+            for (int i = 1; i <= fps; ++i) {
+                Advance(60.f / fps);
+                ThisCall<void>(Target(0x4c3606), bike, 1);
+                CHECK(*Fields(bytes, 2672) == 1);
+                yaw -= turnLost();
+                const int elapsed = i > fps / 2 ? i - fps / 2 : i;
+                CHECK(std::fabs(yaw - (elapsed * 60 >= fps ? push : 0)) < 1e-5f);
+                if (i == fps / 2) yaw = 0;
+            }
+        }
+    }
     At<int*>(0x6d2c28) = nullptr;
 
     BYTE savedFactor[5];
@@ -1057,8 +1207,36 @@ int peer[1840], localPlayer[16];
 int* __fastcall Peer(void*, int, void*) { return peer; }
 int* __fastcall LocalPlayer(void*) { return localPlayer; }
 
-extern "C" { float __fastcall FadeRemote(void*); }
-asm(".text\n@FadeRemote@4:\n push %esi\n mov %ecx,%esi\n flds 0x258(%esi)\n mov $0x4b766b,%eax\n call *%eax\n pop %esi\n ret\n");
+extern "C" void __fastcall CrashBlend(void*, uintptr_t);
+asm(".text\n@CrashBlend@8:\n push %esi\n mov %ecx,%esi\n call *%edx\n pop %esi\n ret\n");
+
+void TestCrashBlend() {
+    for (bool local : {true, false}) {
+        const uintptr_t start = local ? 0x4b26f5 : 0x4b7652;
+        BYTE& end = At<BYTE>(local ? 0x4b271a : 0x4b7677);
+        const BYTE saved = end;
+        end = 0xc3;
+        float rider[342] = {};
+        float* blend = rider + (local ? 0x550 : 0x258) / 4;
+        blend[1] = 0.03f;
+        for (int fps : {60, 144, 700, 1500, 0}) {
+            blend[0] = 1;
+            double elapsed = 0;
+            while (elapsed < 36) {
+                const float length = fps ? 60.f / fps : FrameLength(3);
+                Advance(length);
+                elapsed += length;
+                const float before = blend[0];
+                CrashBlend(rider, start);
+                if (before > 0) CHECK(std::fabs(blend[0] - (1 - 0.03 * elapsed)) < 0.00005);
+                else CHECK(blend[0] == before);
+            }
+            CHECK(blend[0] <= 0);
+        }
+        end = saved;
+    }
+    std::puts("local and remote crash camera transition and expiry ok");
+}
 
 void TestRemoteBike() {
     alignas(16) int bike[800] = {}, rider[240] = {}, status[12] = {}, model[64] = {};
@@ -1067,16 +1245,9 @@ void TestRemoteBike() {
     bike[1224 / 4] = 1;
     rider[848 / 4] = reinterpret_cast<int>(status);
     for (int i : {96, 116, 136, 156}) *Fields(reinterpret_cast<BYTE*>(rider), i) = 1;
-    float remote[160] = {};
-    remote[150] = 1;
-    remote[151] = 0.03f;
-    const BYTE saved = At<BYTE>(0x4b7671);
-    At<BYTE>(0x4b7671) = 0xc3;
     sinceTick = 0;
     for (int i = 1; i <= 8; ++i) {
         Advance(0.25f);
-        remote[150] = FadeRemote(remote);
-        CHECK(std::fabs(remote[150] - (1 - 0.03f * i / 4)) < 1e-5f);
         status[8] = i > 4;
         ThisCall<int>(Target(0x4b7779), bike, nullptr);
         CHECK(bike[1224 / 4] == 1);
@@ -1086,7 +1257,6 @@ void TestRemoteBike() {
     Advance(0.25f);
     ThisCall<int>(Target(0x4b7779), bike, nullptr);
     CHECK(bike[2600 / 4] == 1);
-    At<BYTE>(0x4b7671) = saved;
 }
 
 void TestRemote() {
@@ -1475,6 +1645,51 @@ void TestWheelSlip() {
     std::puts("wheel slip torque and both speed limits ok");
 }
 
+void TestMenuPresses() {
+    for (int fps : {60, 144, 700, 1000, 1500}) {
+        MenuPresses queue;
+        sinceTick = 0;
+        const unsigned start = FpsTickCount();
+        queue.Press(4, start);
+        queue.Press(4, start);
+        for (int i = 0; i <= (fps + 4) / 5; ++i) {
+            const unsigned tick = FpsTickCount();
+            const int age = i * 60 / fps;
+            CHECK(queue.Poll(tick) == (age < 12 && age % 6 < 3 ? 4u : 0u));
+            if (age < 12) Advance(60.f / fps);
+        }
+        CHECK(queue.Empty());
+    }
+    MenuPresses queue;
+    queue.Press(32, ~1u);
+    CHECK(queue.Poll(0) == 32 && queue.Poll(1) == 0);
+    queue.Clear();
+    queue.Press(16, 1);
+    CHECK(queue.Poll(1) == 16);
+    std::puts("menu press duration, repeat, reset and tick wrap ok");
+}
+
+void TestMotionHistory() {
+    for (int fps : {24, 30, 60, 144, 700, 1000, 1500, 0}) {
+        MotionHistory history;
+        float v[3] = {};
+        double t = 0;
+        for (int i = 0; t < 1; ++i) {
+            t += 1.0 / (fps ? fps : i % 2 ? 144 : 1500);
+            float p[] = {float(t * 600), 0, float(t * -300)};
+            history.Track(t, p);
+            if (t > 0.15) {
+                CHECK(history.Velocity(v));
+                CHECK(std::fabs(v[0] - 600) < 0.01f && std::fabs(v[2] + 300) < 0.01f);
+            }
+        }
+        float cut[] = {10000, 0, 0};
+        history.Track(t + 0.0005, cut);
+        CHECK(!history.Velocity(v));
+    }
+    std::puts("camera and rider velocity across fixed and mixed rates ok");
+}
+
 void TestCameraRatesAndProp() {
     int object[90] = {}, prop[100] = {};
     object[79] = reinterpret_cast<int>(prop);
@@ -1489,6 +1704,27 @@ void TestCameraRatesAndProp() {
             CHECK(CdeclCall<float>(Target(call), 0, 1) == 0.25f);
     }
     std::puts("camera command rates and final prop tick ok");
+}
+
+void TestTrackOscillators() {
+    for (int fps : {60, 144, 700, 1500, 0}) {
+        alignas(16) BYTE oscillator[68] = {};
+        float object[20] = {};
+        *reinterpret_cast<float**>(oscillator) = object;
+        *Fields(oscillator, 32) = 2;
+        *Fields(oscillator, 44) = 0.1f;
+        int group[] = {reinterpret_cast<int>(oscillator), 1};
+        sinceTick = 0;
+        for (double elapsed = 0; elapsed < 30;) {
+            const float length = fps ? 60.f / fps : FrameLength(3);
+            Advance(length);
+            elapsed += length;
+            ThisCall<void>(Target(0x48b872), group);
+            const int tick = int(elapsed + tickTolerance);
+            CHECK(std::fabs(object[17] + 2 * std::sin(0.1 * std::min(tick, 30 - tick))) < 0.0001);
+        }
+    }
+    std::puts("native track oscillator height and direction reversal ok");
 }
 
 void TestModelPhases() {
@@ -1691,9 +1927,7 @@ void TestCounters() {
 }
 
 std::vector<BYTE> parsed;
-int commandsAdded;
 int Parsed(const char*, BYTE* bytes, int, int) { parsed.assign(bytes, ScriptEnd(bytes)); return 7; }
-void Commands(const void*, unsigned count) { commandsAdded += count; }
 extern "C" { uintptr_t parsedTarget = reinterpret_cast<uintptr_t>(Parsed); void ParserBody(); }
 asm(".text\n_ParserBody:\n pop %ebp\n pop %ebx\n add $8, %esp\n jmp *_parsedTarget\n");
 
@@ -1701,48 +1935,65 @@ void TestMenu(const char* path) {
     auto script = ReadAll(path);
     CHECK(ScriptEnd(script.data()) == script.data() + script.size());
     Replace(0x40d0a5, ParserBody);
-    Replace(0x409680, Commands);
-    // The Camera page without a host, or with one too old to have our functions: no rows that would call it
-    const Host found = host;
-    host = {};
-    menuReady = true;
+    menuRegistered = false;
+    hostLimit = 144;
+    // The setup-generated Camera page has native rows but cannot enable variable timing before settings registration.
     CHECK(CdeclCall<int>(0x40d0a0, "scripts\\MotoX\\MotoxMenusMain.qb", script.data(), 0, 1) == 7);
-    CHECK(!menuReady && commandsAdded == 0 && parsed == script && FrameRate() == 60);
-    host = found;
-    CHECK(CdeclCall<int>(0x40d0a0, "scripts\\MotoX\\MotoxMenusMain.qb", script.data(), 0, 1) == 7);
-    CHECK(commandsAdded == 4);
-    CHECK(parsed.size() == script.size() + sizeof(limitList) + sizeof(limitRow) + sizeof(vsyncList) + sizeof(vsyncRow));
-    CHECK(std::search(parsed.begin(), parsed.end(), std::begin(limitRow), std::end(limitRow)) != parsed.end());
-    CHECK(menuReady);
-    // Without the Camera page there is no way to turn it off: stay at 60 and say so
+    CHECK(menuReady && parsed == script && FrameRate() == 60);
+    FpsMenuRegistered();
+    CHECK(FpsMenuAvailable() && FrameRate() == 144);
+    CHECK(std::search(parsed.begin(), parsed.end(), std::begin(cameraPage), std::end(cameraPage)) != parsed.end());
+    // No runtime insertion, no extra CFunctions. A missing page or altered list must stay off.
+    auto altered = script;
+    auto list = std::search(altered.begin(), altered.end(), std::begin(limitList), std::end(limitList));
+    CHECK(list != altered.end());
+    list[1] ^= 1;
+    CHECK(CdeclCall<int>(0x40d0a0, "scripts\\MotoX\\MotoxMenusMain.qb", altered.data(), 0, 1) == 7 && !menuReady && parsed == altered);
     BYTE other[] = {0};
     hostLog.clear();
     CHECK(CdeclCall<int>(0x40d0a0, "scripts\\MotoX\\MotoxMenusMain.qb", other, 0, 1) == 7 && !menuReady && !hostLog.empty());
-    hostLimit = 144;
-    CHECK(FrameRate() == 60);
-    CHECK(CdeclCall<int>(0x40d0a0, "other.qb", script.data(), 0, 1) == 7 && parsed == script);
-    std::puts("menu row ok");
+    CHECK(FrameRate() == 60 && FpsVSyncChoice(hostVSync) == 0);
+    CHECK(CdeclCall<int>(0x40d0a0, "other.qb", script.data(), 0, 1) == 7 && parsed == script && !menuReady);
+    std::puts("native menu gate ok");
 }
 
-// Runs the game's own instructions that fill in the refresh rate and interval.
-extern "C" { uintptr_t fillParameters = 0x5b8e56; int FillParameters(); }
-asm(".text\n_FillParameters:\n push %ebx\n xor %ebx, %ebx\n call *_fillParameters\n sete %al\n movzbl %al, %eax\n pop %ebx\n ret\n");
+void TestLegacyFps() {
+    char path[MAX_PATH], dir[MAX_PATH];
+    CHECK(GetTempPathA(MAX_PATH, path) && GetTempFileNameA(path, "mtx", 0, dir));
+    CHECK(DeleteFileA(dir) && CreateDirectoryA(dir, nullptr));
+    std::string file = std::string(dir) + "\\MTXFPSUnlock.asi";
+    CHECK(!FpsLegacyPresent(dir));
+    HANDLE f = CreateFileA(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK(f != INVALID_HANDLE_VALUE);
+    CloseHandle(f);
+    CHECK(FpsLegacyPresent(dir));
+    CHECK(DeleteFileA(file.c_str()) && RemoveDirectoryA(dir));
+    CHECK(!FpsLegacyPresent(dir));
+    std::puts("obsolete companion detection ok");
+}
 
 void TestVSync() {
-    const BYTE original = At<BYTE>(0x5b8e62);
-    At<BYTE>(0x5b8e62) = 0xc3; // return after them
-    hostVSync = On;
-    CHECK(FillParameters() == 1 && At<uint32_t>(0x765554) == 0); // no Camera page: Auto
-    menuReady = true;
-    for (const auto& [choice, interval] : {std::pair{Auto, 0u}, {On, 1u}, {Off, 0x80000000u}}) {
-        At<uint32_t>(0x765550) = 1;
-        hostVSync = choice;
-        CHECK(FillParameters() == 1); // the comparison before is used after
-        CHECK(At<uint32_t>(0x765554) == interval && At<uint32_t>(0x765550) == 0);
-    }
+    hostVSync = 1;
     menuReady = false;
-    At<BYTE>(0x5b8e62) = original;
-    std::puts("vsync ok");
+    CHECK(FpsVSyncChoice(hostVSync) == 0);
+    menuReady = true;
+    menuRegistered = false;
+    CHECK(FpsVSyncChoice(hostVSync) == 0);
+    FpsMenuRegistered();
+    for (const auto& [choice, interval] : {std::pair{0, 0x1234u}, {1, 1u}, {2, 0x80000000u}}) {
+        hostVSync = choice;
+        CHECK(FpsVSyncChoice(hostVSync) == choice && FpsPresentationInterval(FpsVSyncChoice(hostVSync), 0x1234) == interval);
+    }
+    hostVSync = 99;
+    CHECK(FpsVSyncChoice(hostVSync) == 0);
+    const int captured = 2;
+    menuReady = false;
+    CHECK(FpsVSyncChoice(captured) == 0);
+    menuReady = true;
+    CHECK(FpsVSyncChoice(captured) == 2); // startup choice still applies on a later reset after menu parsing
+    menuReady = false;
+    CHECK(FpsVSyncChoice(captured) == 0);
+    std::puts("native vsync choice ok");
 }
 }
 
@@ -1759,6 +2010,7 @@ int main(int count, char** arguments) {
     for (const uintptr_t unused : {0x5f5000, 0x56ae00, 0x46f530, 0x460fb0, 0x57f9b0, 0x579120, 0x579430, 0x579590, 0x59cd70, 0x5839a0, 0x59b290}) Replace(unused, Nothing);
     At<BYTE>(0x6d2a92) = 1; // focused
 
+    TestLegacyFps();
     TestVSync();
     TestCounters();
     CdeclCall<int>(0x56bf10);
@@ -1768,6 +2020,7 @@ int main(int count, char** arguments) {
     TestAnimations();
     TestWheeliePoses();
     TestWhip();
+    TestListScroll();
     TestMarker();
     TestReplay();
     TestScriptWait();
@@ -1779,6 +2032,7 @@ int main(int count, char** arguments) {
     TestLapTimer();
     TestSuspension();
     TestDistantRiders();
+    TestTrackOscillators();
     TestModelPhases();
     TestWheelContact();
     TestWheelSlip();
@@ -1790,6 +2044,7 @@ int main(int count, char** arguments) {
     TestPlayerControls();
     TestRiderPose();
     TestSoundClock();
+    TestCrashBlend();
     TestRemoteBike();
     TestRemote();
     TestNetworkRate();
@@ -1800,6 +2055,8 @@ int main(int count, char** arguments) {
     TestViewer();
     TestCatchUp();
     TestWalk();
+    TestMenuPresses();
+    TestMotionHistory();
     TestCameraRatesAndProp();
     TestLocalCollisions();
     hostLimit = 144;

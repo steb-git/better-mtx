@@ -24,6 +24,7 @@
 // per-frame work (by section) and sound calls waiting for the speaker mixer. A frame over 50 ms is logged on its
 // own (5 per 10 s at most).
 #include "perf.h"
+#include "../fps/fps.h"
 
 #include <windows.h>
 #include <timeapi.h>
@@ -371,18 +372,12 @@ void Patch(uintptr_t site, uint8_t op, void* fn, size_t len) {
 
 }  // namespace
 
-// The optional timing ASI (plugin/fps) may take over only our own limiter or the original game call.
-// Keep the riding-only 24/30 choice here, including pause, photo mode and network menus.
-extern "C" __declspec(dllexport) uintptr_t BetterMTXLimiter(int (__cdecl** choose)()) {
-    *choose = CapChosen;
-    return reinterpret_cast<uintptr_t>(&CapLimiter);
-}
-// Every picture it paces itself; 0 once our limiter runs again. Those are no whole 1/60 s: g_steps, which our own pacing goes by, stays 1.
-extern "C" __declspec(dllexport) void BetterMTXFrame(double ms) {
+// Every picture the variable limiter paces itself; 0 once our limiter runs again.
+// These are no whole 1/60 s: g_steps, which our own pacing goes by, stays 1.
+static void UnlockedFrame(double ms) {
     g_unlockedMs = ms;
     g_steps = 1;
 }
-extern "C" __declspec(dllexport) void BetterMTXLog(const char* text) { Log("FPS unlock: %s", text); }
 
 int64_t PerfNow() {
     LARGE_INTEGER t;
@@ -515,10 +510,6 @@ void InstallFrameLimiter() {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     g_freq = f.QuadPart > 0 ? f.QuadPart : 1;
-    // Loaded before us, the unlock had nobody to tell why it stays off
-    using Status_t = const char*(__cdecl*)();
-    if (const HMODULE unlock = GetModuleHandleA("MTXFPSUnlock.asi"))
-        if (const auto status = (Status_t)GetProcAddress(unlock, "MTXFPSUnlockStatus")) BetterMTXLog(status());
     if (!g_cfg.preciseFrameLimiter) { Log("frame limiter: the game's own (Sleep), [Display] PreciseFrameLimiter=0"); return; }
     // 0x56BC74: push eax; call dword ptr [0x6160B4] (Sleep)
     const uint8_t sleepCall[] = {0x50, 0xFF, 0x15, 0xB4, 0x60, 0x61, 0x00};
@@ -532,7 +523,15 @@ void InstallFrameLimiter() {
     Patch(0x56BC75, 0xE8, (void*)&LimiterWait, 6);
     g_limiterOn = true;
     const uint8_t limiterCall[] = {0xE8, 0xAF, 0x90, 0x14, 0x00};   // 0x422B0C: call 0x56BBC0
+    const bool legacyFps = FpsLegacyPresent(g_cfg.installDir.c_str());
+    if (legacyFps) Log("FPS unlock: remove obsolete MTXFPSUnlock.asi before using the integrated timing options");
     if (std::memcmp((void*)0x422B0C, limiterCall, sizeof limiterCall)) Log("frame rate: another limiter owns the call, leaving it alone");
-    else Patch(0x422B0C, 0xE8, (void*)&CapLimiter, 5);
+    else {
+        Patch(0x422B0C, 0xE8, (void*)&CapLimiter, 5);
+        if (!legacyFps) InstallFpsUnlock({CapLimiter, CapChosen, UnlockedFrame,
+                          [] { return g_cfg.fpsLimit; }, [] { return g_cfg.vsync; },
+                          [](const char* text) { Log("FPS unlock: %s", text); }});
+    }
+
     Log("frame limiter: precise wait (%s)", probe ? "high-resolution timer" : "1 ms Sleep");
 }

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <vector>
 
+#include "../fps/fps.h"
 #include "camera.h"
 #include "config.h"
 #include "dirt.h"
@@ -34,7 +35,8 @@ bool g_fail = false, g_some = false;           // g_some: anything stirred
 float g_base = 0, g_amount = 0, g_wind[2] = {};
 float g_low = 0, g_rgb[3] = {};                // the ground's height round here, slowly; the mist's colour now
 bool g_lowKnown = false, g_rgbKnown = false;
-int g_mid[2] = {}, g_turn = 0;
+int g_mid[2] = {};
+unsigned g_turn = 0;
 float g_uv[kW * kH][2];
 uint32_t g_got[kW * kH];
 CamView g_asked{};
@@ -194,7 +196,7 @@ void FogFrame() {
         static struct { const void* id; float at[3]; bool air; } was[8] = {};
         const int n = CameraOthers(r, 8);
         for (int i = 0; i < n; ++i) {
-            const float speed = was[i].id == r[i].id && dt > 0.001f ? std::hypot(r[i].pos[0] - was[i].at[0], r[i].pos[2] - was[i].at[2]) / dt : 0;
+            const float speed = was[i].id == r[i].id && dt > 0 ? std::hypot(r[i].pos[0] - was[i].at[0], r[i].pos[2] - was[i].at[2]) / dt : 0;
             if (!r[i].air && speed < 3000) {
                 Seen(r[i].rear[0], r[i].rear[1], r[i].rear[2], true);
                 const float dust = std::max(DirtDustOf(r[i].terrain), look->mist > 0 ? 0.6f : 0.0f);
@@ -224,7 +226,12 @@ void FogFrame() {
     }
     static float since = 0;
     since += dt;
-    switch (++g_turn & 3) {   // a quarter of the work each frame
+    // At high FPS, settling every four renders erases weak dust before it can build up.
+    static unsigned lastTick = FpsTickCount() - 1;
+    const unsigned tick = FpsTickCount();
+    const unsigned ticks = std::min(tick - lastTick, 4u);
+    lastTick = tick;
+    for (unsigned i = 0; i < ticks; ++i) switch (++g_turn & 3) {
         case 0: { float me[3]; Ground(CameraRiderPos(me) ? me[1] : cv.pos[1] - 60); break; }
         case 1: Settle(since); since = 0; break;
         case 2: g_dirty = true; break;

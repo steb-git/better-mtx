@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "camera.h"
 #include "config.h"
 #include "dirt.h"
 #include "display.h"
@@ -1126,7 +1127,7 @@ void RutsBike(uintptr_t bp, float (&back)[2]) {
     const bool on = RutsOn() && (TestOld(kOldRutPause) ? now - g_shownAt < 400 || now - resumed < 400 : g_shownN && rear.blind < 24);   // (the race behind the start menu too)
     was = on;
     static const int kAt[2] = {0x174, 0x29C};   // rear, front
-    const float dt = std::clamp(Of<float>(bp, 0x4C4), 0.0f, 0.1f), steps = std::clamp(dt * 60, 0.5f, 3.0f), speed = std::fabs(Of<float>(bp, 0x598));
+    const float dt = std::clamp(Of<float>(bp, 0x4C4), 0.0f, 0.1f), steps = std::min(dt * 60, 3.0f), speed = std::fabs(Of<float>(bp, 0x598));
     const bool gas = Of<int>(bp, 0xAD0) != 0, brake = Of<int>(bp, 0xAD8) != 0;
     if (on) Meshes();
     if (static DWORD since = 0; g_test.on && g_test.grounds && on && g_known) { if (!since) since = now; else if (now - since > 4000) { Grounds(); g_test.grounds = false; } }
@@ -1148,7 +1149,8 @@ void RutsBike(uintptr_t bp, float (&back)[2]) {
         const float *g = &Of<float>(W, 0x100), *n = &Of<float>(W, 0x74), *a = &Of<float>(W, 0x44);
         const float press = Of<float>(W, 0xCC);
         if (!std::isfinite(g[0] + g[1] + g[2]) || !std::isfinite(n[1]) || !std::isfinite(press)) { s.on = false; continue; }
-        const float gone = std::hypot(std::hypot(g[0] - s.at[0], g[2] - s.at[2]), g[1] - s.at[1]);
+        const float wx = g[0] - s.at[0], wz = g[2] - s.at[2], travel = std::hypot(wx, wz);
+        const float gone = std::hypot(travel, g[1] - s.at[1]);
         static int told = 0;   // tests: the first steps after a pause
         if (g_test.on && g_test.rutLog && BikeLocalPlayer(bp) == 0) {
             if (gap && w == 0) told = 24;
@@ -1162,6 +1164,9 @@ void RutsBike(uintptr_t bp, float (&back)[2]) {
         float most = on && n[1] > 0.5f && !Of<uint32_t>(W, 0xF8) ? MostOf(terrain) : 0;
         if (float y; most > 0 && WaterAt(g[0], g[2], y) && g[1] < y + 1) most = 0;
         const float slide = std::min(std::fabs(Of<float>(W, 8)) / 4.0f, 1.0f);
+        // Wear treats a short horizontal segment as a stationary hole. Keep the
+        // start until the wheel has travelled far enough to leave a strip.
+        const bool moving = travel > 0.05f;
         if (most > 0 && touch) {
             const float load = std::clamp(press / 0.21f, 0.35f, 2.0f);
             const float spin = w == 0 && gas ? 0.25f + 0.75f * std::clamp(1 - speed / 9.0f, 0.0f, 1.0f) : 0.0f, lock = brake && speed > 3 ? 0.5f : 0.0f;
@@ -1170,9 +1175,9 @@ void RutsBike(uintptr_t bp, float (&back)[2]) {
             const float share = w == 0 ? 1.0f : 0.6f;
             // a wheel that slides or spins throws the soil against the way the bike points: to the outside of the turn
             const float *g0 = &Of<float>(bp + kAt[0], 0x100), *g1 = &Of<float>(bp + kAt[1], 0x100);
-            const float hx = g1[0] - g0[0], hz = g1[2] - g0[2], hl = std::max(std::hypot(hx, hz), 1.0f), wx = g[0] - s.at[0], wz = g[2] - s.at[2], wl = std::max(std::hypot(wx, wz), 0.05f);
-            const float lean = std::clamp(-(hx * wz - hz * wx) / (hl * wl) * 2.5f, -1.0f, 1.0f);
-            if (s.on && gone > 0.05f) {
+            if (s.on && moving) {
+                const float hx = g1[0] - g0[0], hz = g1[2] - g0[2], hl = std::max(std::hypot(hx, hz), 1.0f);
+                const float lean = std::clamp(-(hx * wz - hz * wx) / (hl * travel) * 2.5f, -1.0f, 1.0f);
                 // a pass: every point under the wheel gets the same, however fast it goes by
                 Wear(s.at, g, most * (0.29f + 0.18f * slide + 0.12f * spin + 0.08f * lock) * (0.6f + 0.4f * pace) * load * share * (g_test.on ? g_test.rutDeep : 1.0f), deepest, terrain, std::isfinite(lean) ? lean : 0.0f);
                 LitterCrush(s.at, g);
@@ -1182,9 +1187,9 @@ void RutsBike(uintptr_t bp, float (&back)[2]) {
             if (w == 0 && gas && speed < 3) Wear(g, g, most * 0.60f * dt * (1 - speed / 3), most, terrain);   // spinning on the spot
             if (!s.touched && s.on && s.air && Of<int>(bp, 0xA28) > -60) if (const float hit = std::min(std::fabs(Of<float>(bp, 0xAF8)) / 7.0f, 1.0f); hit > 0.15f) { s.air = false; Wear(g, g, most * 0.22f * hit, most, terrain); }   // landing, once each
         }
+        if (!s.on || !touch || most <= 0 || moving) std::copy(g, g + 3, s.at);
         s.touched = touch;
         s.on = true;
-        std::copy(g, g + 3, s.at);
         float want = most > 0 ? At(g) * std::clamp((n[1] - 0.5f) * 5.0f, 0.0f, 1.0f) : 0.0f;
         if (gap && TestOld(kOldRutPause)) want = s.down;
         if (g_test.on && g_test.rutSink >= 0) want = on ? g_test.rutSink : 0;
@@ -1344,7 +1349,11 @@ void RutsLight(IDirect3DDevice9* d, IDirect3DSurface9* pic, IDirect3DSurface9* d
         // its colours: twice the product with the ground's own
         float sun[2][4] = {};
         for (int i = 0; i < 3; ++i) sun[0][i] = toSun[0] * cv.right[i] + toSun[1] * cv.up[i] + toSun[2] * cv.fwd[i];
-        g_shade += (std::max(shade, 0.35f) - g_shade) * 0.1f;
+        const double now = CameraGameClock();
+        static double last = now - 1.0 / 60;
+        const float ticks = float(std::clamp((now - last) * 60, 0.0, 6.0));
+        last = now;
+        g_shade += (std::max(shade, 0.35f) - g_shade) * (1 - std::pow(0.9f, ticks));
         sun[0][3] = g_shade;
         if (std::fabs(sun[0][0] - g_sun[0]) + std::fabs(sun[0][1] - g_sun[1]) + std::fabs(sun[0][2] - g_sun[2]) > 0.04f) {   // another track's sun
             std::copy(sun[0], sun[0] + 3, g_sun);

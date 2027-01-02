@@ -29,6 +29,7 @@
 #include <string>
 
 #include "brightness.h"
+#include "../fps/fps.h"
 #include "camera.h"
 #include "config.h"
 #include "keys.h"
@@ -188,9 +189,10 @@ float g_resetAskT = 0;
 // goes with the rider, the free one stands where it is put; no poses (the riding animation goes on).
 bool g_live = false;
 float g_liveGone = 0;           // how long the page has been gone (the host began a race: every menu closes)
-int g_releaseFrames = 0;
+bool g_releasing = false;
+unsigned g_lastHeld = 0;
 DWORD g_releasedAt = 0;
-void HoldInput() { g_releaseFrames = 8; g_releasedAt = GetTickCount(); if (g_test.on && g_test.stuck) KeysTestDown(VK_MENU); }
+void HoldInput() { g_releasing = true; g_lastHeld = FpsTickCount(); g_releasedAt = GetTickCount(); if (g_test.on && g_test.stuck) KeysTestDown(VK_MENU); }
 CamPose g_pose, g_start;
 float g_target[3];             // the orbit's centre (the rider's middle) and the free camera's tether
 bool g_nearRider = false;
@@ -497,7 +499,7 @@ void LiveFollow() {
     for (int i = 0; i < 3; ++i) {
         g_target[i] = to[i];
         g_start.pos[i] += step[i];   // Reset goes back to the place beside the rider, not to where that was
-        if (dt > 0.001f) g_vel[i] = jump ? 0 : g_vel[i] + (step[i] / dt - g_vel[i]) * std::min(dt * 10, 1.0f);
+        if (dt > 0) g_vel[i] = jump ? 0 : g_vel[i] + (step[i] / dt - g_vel[i]) * std::min(dt * 10, 1.0f);
     }
     g_haveVel = true;
     if (g_val[O_Mode] == 0) OrbitApply();
@@ -1150,7 +1152,7 @@ void PhotoFollow() { if (g_active && g_live) LiveFollow(); }
 bool PhotoFrozen() { return g_active && !g_live; }
 bool PhotoHidesGameUi() { return g_active && (g_hidden || (g_captureFrame && !g_captureUi)); }
 // After leaving, the game gets no input until every button and key is let go and a few frames have passed.
-bool PhotoBlocksInput() { return g_active || g_enterPending || g_releaseFrames > 0; }
+bool PhotoBlocksInput() { return g_active || g_enterPending || g_releasing; }
 
 bool PhotoPointer() { return g_active && !g_hidden && g_page >= 0 && !g_mouseCam && !KeyHeld(VK_RBUTTON); }
 bool PhotoAsking() { return g_resetAsk; }
@@ -1196,15 +1198,16 @@ void PhotoTick() {
     if (g_active && g_val[O_Pose] != g_poseShown) PoseShow(g_val[O_Pose]);
     if (g_active) RiderBody(g_val[O_Rider] == 1);
 
-    if (!g_active && g_releaseFrames > 0) {
+    if (!g_active && g_releasing) {
         PadState s = PadsGet(0), s2 = PadsGet(1);
         bool held = (s.connected && (s.buttons || s.lt > 0.2f || s.rt > 0.2f)) || (s2.connected && s2.buttons);
         KeysCheck();
         if (KeysFront() || (g_test.on && g_test.stuck)) for (int vk = 0x08; vk < 0xFF && !held; ++vk) held = vk != VK_LBUTTON && vk != VK_RBUTTON && KeyDown(vk);
-        g_releaseFrames = held ? 8 : g_releaseFrames - 1;
+        if (held) g_lastHeld = FpsTickCount();
+        else if (FpsTickCount() - g_lastHeld >= 8) g_releasing = false;
         // never for good: without an end to it one key that only counted as held kept the game deaf until it was closed (user 2026-12-28)
-        if (held && GetTickCount() - g_releasedAt > 1500 && !(g_test.on && g_test.stuck == 2)) { g_releaseFrames = 0; Log("photo mode: something still counts as held, the game gets its input all the same"); }
-        if (!g_releaseFrames) Log("photo mode: the game has its input again (%lu ms)", GetTickCount() - g_releasedAt);
+        if (held && GetTickCount() - g_releasedAt > 1500 && !(g_test.on && g_test.stuck == 2)) { g_releasing = false; Log("photo mode: something still counts as held, the game gets its input all the same"); }
+        if (!g_releasing) Log("photo mode: the game has its input again (%lu ms)", GetTickCount() - g_releasedAt);
     }
     if (g_enterPending) {
         g_enterPending = false;
