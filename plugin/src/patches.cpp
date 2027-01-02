@@ -29,6 +29,8 @@
 #include "mouse.h"
 #include "intro.h"
 #include "ps2_movie.h"
+#include "ps2_palette.h"
+#include "ps2_particles.h"
 #include "world_draw.h"
 #include "psp_music.h"
 #include "brightness.h"
@@ -596,7 +598,7 @@ void ApplyGamePatches() {
     if (!(g_test.skip & 0x40)) InstallIntroHook();
     if (!(g_test.skip & 0x80)) InstallPspMusic();
     if (!(g_test.skip & 0x80)) InstallPs2Movies();
-    if (!(g_test.skip & 0x100)) InstallBrightness();
+    if (!(g_test.skip & 0x100)) { InstallBrightness(); InstallPs2Palette(); InstallPs2Particles(); }
     if (!(g_test.skip & 0x200)) InstallDisplayMode();
     if (!(g_test.skip & 0x400)) InstallCamera();        // photo mode's free camera, Field of View, more ride cameras
     if (!(g_test.skip & 0x800)) InstallPhotoEngine();   // photo mode: frozen texture animation, pause menu, game motion blur

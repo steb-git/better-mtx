@@ -45,6 +45,7 @@
 #include "ride_blur.h"
 #include "vignette.h"
 #include "rider_mask.h"
+#include "surface.h"
 #include "lighting.h"
 #include "test.h"
 #include "units.h"
@@ -801,12 +802,13 @@ const DrawAll_t DrawAll = (DrawAll_t)0x5BF180;
 bool GameTalking() { return g_talkBox; }
 
 float GameExposure() {
+    if (g_cfg.lighting == Config::Lighting::PS2) return 1.0f;
     const int v = g_game.load();
     return v == 100 ? 1.0f : std::pow(2.0f, (v - 100) / 50.0f);
 }
 
 float GameContrast() {
-    if (TestOff(kOffPunch)) return 0;
+    if (g_cfg.lighting == Config::Lighting::PS2 || TestOff(kOffPunch)) return 0;
     return std::clamp(g_test.on && g_test.contrast >= 0 ? g_test.contrast : g_cfg.contrast, 0, 10) * 0.078f;   // (more would cut off the brightest parts)
 }
 
@@ -832,8 +834,8 @@ void BrightnessTestPresent(IDirect3DDevice9* dev) {
         PhotoFxCapture(dev) ? "taken" : "failed");
 }
 
-void BrightnessBlend(IDirect3DDevice9* dev, float f) {
-    if (f == 1.0f || !dev) return;
+void BrightnessBlend(IDirect3DDevice9* dev, float f, unsigned less) {
+    if ((f == 1.0f && !less) || !dev) return;
     IDirect3DSurface9* rt = nullptr;
     if (FAILED(dev->GetRenderTarget(0, &rt)) || !rt) return;   // the blur path renders into a texture: use what's bound
     D3DSURFACE_DESC d{};
@@ -865,7 +867,12 @@ void BrightnessBlend(IDirect3DDevice9* dev, float f) {
     dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
     dev->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
     unsigned v;
-    if (f < 1.0f) {   // dest * f
+    if (less) {   // dest - less
+        dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_REVSUBTRACT);
+        dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+        dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+        v = less;
+    } else if (f < 1.0f) {   // dest * f
         dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
         dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
         v = (unsigned)std::lround(f * 255.0f);
@@ -906,6 +913,7 @@ void __cdecl DrawAllHook() {
     auto* dev = *(IDirect3DDevice9**)0x79CC4C;
     LightingTimerMark(1);
     ProfMark(dev, "the world");
+    if (dev) SurfacePS2Bias(dev, false);
     RiderMaskWorldEnd(dev);
     const bool photo = PhotoActive() && dev && !*(volatile uint8_t*)0x7656E4;   // not while the device is lost
     if (dev) PhotoFxDepthEnd(dev);   // photo mode's readable depth: the game's depth buffer goes back
@@ -939,6 +947,9 @@ void __cdecl BlurResolveHook() {
     ((void(__cdecl*)())0x5BEF30)();
     auto* dev = *(IDirect3DDevice9**)0x79CC4C;
     if (!dev || *(volatile uint8_t*)0x7656E4) return;
+    // The PS2 shows its finished frame through a dithered 16-bit copy (GS ALPHA 0x7F00000064, DIMX 0x6273041573621504, PSMCT16S).
+    // Averaged over the dither that is 5 levels off every channel, without the 640 x 448 pattern itself.
+    if (g_cfg.lighting == Config::Lighting::PS2) BrightnessBlend(dev, 1.0f, 5);
     if (PhotoActive()) PhotoAfterUi(dev);
     MouseDraw(dev);
 }

@@ -5,6 +5,7 @@
 // auto so it can be cross compat with mods) on some textures ... not only the environment ... the character and its cosmetics too. metallic
 // maps as well for metal structures and structures that should show a sheen of light"). See surface.cpp.
 bool SurfaceOn();                                   // this world's draws have it
+void SurfacePS2Bias(IDirect3DDevice9* d, bool world); // independent of the rider mask and readable depth
 void SurfaceWorldBegin(IDirect3DDevice9* d);        // after LightingWorldBegin
 void SurfaceWorldEnd(IDirect3DDevice9* d);
 // Before the game's own indexed draw: our shader in place of the game's, with the maps of the draw's textures. False: the game's own stays.

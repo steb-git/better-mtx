@@ -721,16 +721,22 @@ void SurfaceTextureChanged(const void* t) {   // (from any thread)
 
 // The game reads most of its textures one to four sizes too sharp (made for 640 x 480): from afar that is grain and flicker, whatever is done to the
 // picture later (user 2026-12-27: "i can still see pixellated textures that weren't properly blended from afar"). The right size now, and several
-// places along the ground, so it stays sharp where it is seen flat. Part of Smooth Edges.
+// places along the ground, so it stays sharp where it is seen flat. PS2 also clamps the bias without Smooth Edges.
 namespace {
 using SetSs_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, D3DSAMPLERSTATETYPE, DWORD);
 SetSs_t g_setSs = nullptr;
 bool g_inWorld = false;
+bool g_ps2Bias = false;
+DWORD g_worldBias[4];
+bool NegativeBias(DWORD v) {
+    float f;
+    std::memcpy(&f, &v, sizeof f);
+    return f < 0;
+}
 HRESULT STDMETHODCALLTYPE SetSsHook(IDirect3DDevice9* d, DWORD s, D3DSAMPLERSTATETYPE t, DWORD v) {
-    if (s < 4 && t == D3DSAMP_MIPMAPLODBIAS && g_cfg.smoothEdges && !(g_test.on && g_test.oldBias)) {
-        float f;
-        std::memcpy(&f, &v, 4);
-        if (f < 0) { f = 0; std::memcpy(&v, &f, 4); }
+    if (s < 4 && t == D3DSAMP_MIPMAPLODBIAS) {
+        if (g_ps2Bias) g_worldBias[s] = v;
+        if ((g_ps2Bias || (g_cfg.smoothEdges && g_cfg.lighting != Config::Lighting::PS2 && !(g_test.on && g_test.oldBias))) && NegativeBias(v)) v = 0;
     } else if (g_inWorld && s < 4 && t == D3DSAMP_MINFILTER && v == D3DTEXF_LINEAR) v = D3DTEXF_ANISOTROPIC;
     return g_setSs(d, s, t, v);
 }
@@ -753,14 +759,8 @@ HRESULT STDMETHODCALLTYPE GetTexHook(IDirect3DDevice9* d, DWORD s, IDirect3DBase
     return hr;
 }
 void Filters(IDirect3DDevice9* d, bool world) {
-    if (void** vt = *(void***)d; vt[69] != (void*)&SetSsHook) {
-        g_setSs = (SetSs_t)vt[69];
-        DWORD old;
-        VirtualProtect(&vt[69], sizeof(void*), PAGE_READWRITE, &old);
-        vt[69] = (void*)&SetSsHook;
-        VirtualProtect(&vt[69], sizeof(void*), old, &old);
-    }
-    if (world && (!g_cfg.smoothEdges || TestOff(kOffFilter) || (g_test.on && g_test.oldBias))) return;
+    HookSlot(d, 69, (void*)&SetSsHook, (void**)&g_setSs);
+    if (world && (!(g_cfg.smoothEdges || g_cfg.lighting == Config::Lighting::PS2) || TestOff(kOffFilter) || (g_test.on && g_test.oldBias))) return;
     if (!world && !g_inWorld) return;
     g_inWorld = world;
     for (DWORD s = 0; s < 4; ++s) {
@@ -770,10 +770,26 @@ void Filters(IDirect3DDevice9* d, bool world) {
 }
 }  // namespace
 
+// The game caches the requested bias, not what the device received. A repeated value may never reach SetSsHook.
+void SurfacePS2Bias(IDirect3DDevice9* d, bool world) {
+    if (world) {
+        if (g_cfg.lighting != Config::Lighting::PS2 || TestOff(kOffFilter) || (g_test.on && g_test.oldBias)) return;
+        HookSlot(d, 69, (void*)&SetSsHook, (void**)&g_setSs);
+    } else if (!g_ps2Bias) return;
+    // The PS2 picks a texture's size by depth alone (TEX1 K, Q): on average the size a filter along the ground picks, not the blurrier one of the
+    // longest side. Its K only evens out how large the textures lie, the bias the PC makes of it (K + 8) is no sharpness.
+    Filters(d, world);
+    g_ps2Bias = world;
+    for (DWORD s = 0; s < 4; ++s) {
+        if (world) d->GetSamplerState(s, D3DSAMP_MIPMAPLODBIAS, &g_worldBias[s]);
+        if (NegativeBias(g_worldBias[s])) g_setSs(d, s, D3DSAMP_MIPMAPLODBIAS, world ? 0 : g_worldBias[s]);
+    }
+}
+
 void SurfaceWorldBegin(IDirect3DDevice9* d) {
     if (d) Filters(d, true);
     if (d) { HookSlot(d, 64, (void*)&GetTexHook, (void**)&g_getTex); HookSlot(d, 65, (void*)&SetTexHook, (void**)&g_setTex); DropChanged(); }
-    g_bigOn = d && g_cfg.surfaceDetail && (g_test.on && g_test.lighting >= 0 ? g_test.lighting > 0 : g_cfg.realisticLighting) && !(g_test.on && g_test.noBig) && (!(g_test.on && g_test.bigAB) || (GetTickCount() / 2000) % 2 != 0);
+    g_bigOn = d && g_cfg.surfaceDetail && (g_test.on && g_test.lighting >= 0 ? g_test.lighting > 0 : g_cfg.lighting == Config::Lighting::Better) && !(g_test.on && g_test.noBig) && (!(g_test.on && g_test.bigAB) || (GetTickCount() / 2000) % 2 != 0);
     if (!FlipOn() && g_flat) HookSlot(g_flat, 19, (void*)&LockTexHook, (void**)&g_lockTex);   // (all textures share it; flip.cpp has its own)
     g_ready = g_held = false;
     g_draws = g_waiting = g_nClose = 0;

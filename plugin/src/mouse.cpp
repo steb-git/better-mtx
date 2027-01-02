@@ -199,6 +199,7 @@ void TestDoStep() {
     if (k == 's') g_test.surface = std::atoi(arg);
     if (k == 'k') g_test.contrast = std::atoi(arg);
     if (k == 'h') g_test.fps = std::atoi(arg);
+    if (k == 'L') g_cfg.lighting = (Config::Lighting)std::clamp(std::atoi(arg), 0, 2);   // L N: the preset, 0 Classic PC, 1 Better, 2 Original PS2
     if (k == 'X') DisplaySetSupersampling(std::atoi(arg));
     if (k == 'H') g_cfg.sharpening = std::atoi(arg);
     if (k == 'M') { int x = 0, y = 0; std::sscanf(arg, "%d:%d", &x, &y); KeysTestMove(x, y); }   // M X:Y: the mouse moves

@@ -287,7 +287,7 @@ bool LightingOn() {
     if (TestOff(kOffLight)) return false;
     if (g_test.on && g_test.lightAB) return (GetTickCount() / 2000) % 2 != 0;   // background test: on / off every 2 s
     if (g_test.on && g_test.lighting >= 0) return g_test.lighting > 0;
-    return g_cfg.realisticLighting;
+    return g_cfg.lighting == Config::Lighting::Better;
 }
 
 void LightingWorldBegin(IDirect3DDevice9* d) {
@@ -608,7 +608,7 @@ void LightingWorldPass(IDirect3DDevice9* d) {
         if (!PhotoFrozen() && !EngineGamePaused()) WaterFrame(std::min((float)((double)(now.QuadPart - was.QuadPart) / f.QuadPart), 0.1f));
         was = now;
         // the place's own light and air (not the 60 fps guard's: the light costs nothing worth having)
-        const bool on = g_test.on && (g_test.lightAB || g_test.lighting >= 0) ? LightingOn() : g_cfg.realisticLighting;
+        const bool on = g_test.on && (g_test.lightAB || g_test.lighting >= 0) ? LightingOn() : g_cfg.lighting == Config::Lighting::Better;
         const bool page = GameCloseUpMenu();   // a rider or bike shown close, on a page of its own: no place, no air, no ground
         PhotoFxLook(on && !page && !(g_test.on && g_test.noLook) ? LookHere() : nullptr);
         if (page) return;

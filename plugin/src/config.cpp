@@ -236,7 +236,8 @@ static void LoadV2() {
     g_cfg.metric = Lower(ReadStr("Display", "Units", "imperial")) == "metric";
     g_cfg.skipIntro = ReadB("Display", "SkipIntro", d.skipIntro);
     g_cfg.smoothEdges = ReadB("Display", "SmoothEdges", true);
-    g_cfg.realisticLighting = ReadB("Display", "RealisticLighting", true);
+    const int lighting = ReadI("Display", "RealisticLighting", 1);
+    g_cfg.lighting = lighting == 2 ? Config::Lighting::PS2 : lighting ? Config::Lighting::Better : Config::Lighting::Classic;
     g_cfg.surfaceDetail = ReadB("Display", "SurfaceDetail", true);
     g_cfg.sunRays = ReadB("Display", "SunRays", true);
     g_cfg.groundFog = ReadB("Display", "GroundFog", true);
@@ -385,9 +386,8 @@ static bool WriteIni(const Config& c = g_cfg) {
         "SkipIntro=" + B(c.skipIntro) + "\n"
         "; 1 = smooth the jagged edges of the 3D world (anti-aliasing; menus and text stay sharp)\n"
         "SmoothEdges=" + B(c.smoothEdges) + "\n"
-        "; 1 = better lighting: highlights and reflections on bikes, helmets and pads, light and shade on the ground, water,\n"
-        ";     and light and air made for each place. 0 = classic: the light the game came with\n"
-        "RealisticLighting=" + B(c.realisticLighting) + "\n"
+        "; 0 = Classic PC, 1 = Better, 2 = Original PS2 (its distance fog, brightness, texture colours and shadows)\n"
+        "RealisticLighting=" + std::to_string((int)c.lighting) + "\n"
         "; 1 = bumps, shine and metal on the world and the bikes (riders: shine only), worked out from their textures (needs RealisticLighting=1)\n"
         "SurfaceDetail=" + B(c.surfaceDetail) + "\n"
         "; 1 = sun rays and lens flares around the sun (needs RealisticLighting=1)\n"

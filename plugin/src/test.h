@@ -68,7 +68,7 @@ struct TestMode {
     bool fs = false;           // fs: the test ride is a freestyle run at Nixon, with photos and the HUD's pieces in the log
     int menuAt = 0;            // menu=N: N s in (main menu), the Better MTX pages and the mouse on them, with photos (mouse.cpp)
     const char* shot = nullptr;   // a photo of the next frame shown, menus included
-    char script[640] = {};        // do=40S/42u/43a/44.5p/46!mtxe_test_place: from the start, seconds and a key each (S Start, u d l r, a accept, b back, y, x, G / g gas on / off, fF gas, jF brake, tF steering), p a photo with the UI's pieces in the log, !name a script, oA:D:H orbit camera, vX:Y:Z:YAW:PITCH fixed camera, cN ride camera, mF mud, sN Surface Detail, kN Contrast, #N effects off, kOff*, @N parts done the old way, kOld* (mouse.cpp)
+    char script[640] = {};        // do=40S/42u/43a/44.5p/46!mtxe_test_place: from the start, seconds and a key each (S Start, u d l r, a accept, b back, y, x, G / g gas on / off, fF gas, jF brake, tF steering), p a photo with the UI's pieces in the log, !name a script, oA:D:H orbit camera, vX:Y:Z:YAW:PITCH fixed camera, cN ride camera, mF mud, sN Surface Detail, kN Contrast, LN preset, #N effects off, kOff*, @N parts done the old way, kOld* (mouse.cpp)
     int stuck = 0;                 // stuck=1: Alt counts as held when Photo Mode is left; 2: and nothing is done about it (as before 2026-12-28)
     float mud = -1;               // mud=0..1: that much mud on the bikes
     float fast = 1;               // fast=F: the speedometer shows F times the speed

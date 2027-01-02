@@ -348,9 +348,11 @@ void __cdecl FrameSetupHook() {   // 0x59C48B: world render starts
         PhotoFxDepthBegin(dev);   // Speed Blur, Realistic Lighting: readable depth, and the world drawn into a texture
         PhotoFxSceneBegin(dev);
         RiderMaskWorldBegin(dev);   // the riders' draws mark the stencil (kept sharp)
-    } else if (PhotoFxSmoothEdges() || GameExposure() != 1.0f || GameContrast() > 0) {
-        PhotoFxSceneBegin(dev);   // Smooth Edges / Game Brightness only: the world into a texture, FXAA on the way back (SceneEnd)
+    } else {
+        if (g_cfg.lighting == Config::Lighting::PS2) PhotoFxDepthBegin(dev);
+        if (PhotoFxSmoothEdges() || GameExposure() != 1.0f || GameContrast() > 0) PhotoFxSceneBegin(dev);
     }
+    SurfacePS2Bias(dev, true);
 }
 
 // Where the rider was over the last frames before the game paused (the bike's speed and direction for the motion

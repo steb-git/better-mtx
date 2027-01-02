@@ -364,7 +364,7 @@ void RideBlurBeforeUi(IDirect3DDevice9* dev) {
         if (in && (!inside || dt > 1500) && !g_test.blurAB && !g_test.cost) GuardRideStart();
         inside = in;
         if (g_lastCall > 0 && dt < 100 && PlayerRiding() && !GameInFrontEnd() && !EngineGamePaused() && !PhotoActive() &&
-            (Chosen() > 0 || g_cfg.smoothEdges || g_cfg.realisticLighting || g_cfg.extraDirt || g_test.blurAB)) {
+            (Chosen() > 0 || g_cfg.smoothEdges || g_cfg.lighting == Config::Lighting::Better || g_cfg.extraDirt || g_test.blurAB)) {
             if (g_test.on) {
                 FrameStat& s = g_ft[g_lastBlur ? 1 : 0];
                 s.sum += dt; ++s.n; s.over18 += dt > 18.0;

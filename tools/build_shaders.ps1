@@ -73,7 +73,9 @@ $entries = @(
     @{ e = 'VS_Lamp'; p = 'vs_3_0'; v = 'kVsLamp' },
     @{ e = 'PS_Lamp'; p = 'ps_3_0'; v = 'kPsLamp' },
     @{ e = 'PS_SunSolid'; p = 'ps_3_0'; v = 'kPsSunSolid' },
-    @{ e = 'PS_SunCut'; p = 'ps_3_0'; v = 'kPsSunCut' }
+    @{ e = 'PS_SunCut'; p = 'ps_3_0'; v = 'kPsSunCut' },
+    @{ e = 'PS_ConsoleFog'; p = 'ps_3_0'; v = 'kPsConsoleFog' },
+    @{ e = 'PS_GsSprite'; p = 'ps_2_0'; v = 'kPsGsSprite' }
 )
 $tmp = Join-Path $env:TEMP ('bmtx_shaders_' + [guid]::NewGuid())
 New-Item -ItemType Directory $tmp | Out-Null

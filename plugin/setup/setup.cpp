@@ -48,7 +48,8 @@ const char* kQbBright = "8c764866158f01276da1d28f9828df5565d69a54e9ec64ef42944a4
 const char* kQbFull = "b8a1474b9b131625a53a5c6ca2963b0f527c80322af090b4c4eb1580002d0d44";     // + brightness sliders (1.1)
 // The retail 2004 data (compressed archive; the v0.1 community data above is a rebuilt copy).
 const char* kQbRetail = "a4b258867eb4ff6950d3b3a4156388c519828996e0ba7a795370cfca6e15c189";
-const char* kQbRetailFull = "e3cca16c6a717e8a316151dc27128f45ce106a5086d8156fed8fe6de8966d1e7";   // retail + all (1.7: Steering > Mouse; 1.6: Units, Trigger Calibration, the logo)
+const char* kQbRetailFull = "77a677e402674a86bf86c1e1995bd9bb995067ddcc15cd238344628c5673ed28";
+const char* kQbRetailBeforePS2 = "e3cca16c6a717e8a316151dc27128f45ce106a5086d8156fed8fe6de8966d1e7";
 const char* kQbFull2 = "3d6d2c29b0d9b959bba309220de36d369423b5b8f398872b177d19a2d0d3ee20";    // + Better MTX settings page (1.7: Steering > Mouse; 1.6: Units, Trigger Calibration, the logo)
 // 1.7 test builds: before Steering > Mouse, and the team's 1.7.0-pre1 (without Supersampling and Sharpening)
 const char* const kQb17Tests[] = {"42a4ab92245cfbd16784ede71bd4b4c0333d3e122be55bf61760fb426f86a34d", "7cb2b8286a7002ed8b92a584862a4d0bd7a68d7a7fc20c2a7c222460bd57148c",
@@ -747,7 +748,7 @@ void PatchQb(const std::string& game) {
     Bytes b;
     if (!ReadFileAll(path, b)) { Fail("cannot read data\\pre\\qb.pre"); return; }
     std::string h = Sha256(b);
-    if (h == kQbFull2 || h == kQbRetailFull) { Say("  qb.pre: menu changes already applied"); return; }
+    if (h == kQbRetailFull) { Say("  qb.pre: menu changes already applied"); return; }
     {   // this version's patch with the PSP layer on top (ApplyPspLayer re-checks the layer itself)
         Bytes m;
         if (ReadFileAll(PspMarker(path), m) && std::string(m.begin(), m.end()) == h && !HasOldSettingsPage(b)) {
@@ -842,7 +843,20 @@ void PatchQb(const std::string& game) {
         Say("    (Game/UI brightness is still on the " BMTX_NAME " page and in " BMTX_FILE ".ini)");
     }
     Bytes out = BuildPre(ver, es);
-    if (known && Sha256(out) != expect) { Fail("qb.pre result does not match the expected patch (%s); left unchanged", Sha256(out).c_str()); return; }
+    // Community data: verify the exact known archive with only the new Lighting list normalized back to 1.7.
+    // The bytes to install are already in out. Record their hash like other non-retail builds.
+    if (known && h != kQbRetail) {
+        for (auto& e : es) if (EndsWith(e.name, "\\motoxmenusmain.qb")) {
+            auto a = std::search(e.raw.begin(), e.raw.end(), std::begin(kLightingList), std::end(kLightingList));
+            if (a == e.raw.end()) { Fail("Lighting list missing; left unchanged"); return; }
+            a = e.raw.erase(a, a + sizeof kLightingList);
+            e.raw.insert(a, std::begin(kLightingList17), std::end(kLightingList17));
+            e.size = (uint32_t)e.raw.size();
+        }
+    }
+    if (known && (h == kQbRetail ? Sha256(out) : Sha256(BuildPre(ver, es))) != expect) {
+        Fail("qb.pre result does not match the expected patch (%s); left unchanged", Sha256(out).c_str()); return;
+    }
     {   // the archive we built must read back with the same entries
         uint16_t v2;
         std::vector<PreEntry> chk;
@@ -852,7 +866,7 @@ void PatchQb(const std::string& game) {
     if (!(ourOld && !modFiles && Exists(path + ".mtxe-backup")) && !Backup(path, b)) return;
     if (!WriteFileAll(path, out)) { Fail("cannot write qb.pre: %s", ErrText(g_lastErr).c_str()); return; }
     std::string marker = PatchedMarker(path);
-    if (known) DeleteFileA(marker.c_str());
+    if (h == kQbRetail) DeleteFileA(marker.c_str());
     else {
         std::string hs = Sha256(out);
         if (!WriteFileAll(marker, Bytes(hs.begin(), hs.end()))) Fail("could not write %s", marker.c_str());
@@ -888,7 +902,7 @@ bool IsOurQb(const std::string& path, const std::string& hc) {
     Bytes pm;
     if (ReadFileAll(PspMarker(path), pm) && std::string(pm.begin(), pm.end()) == hc) return true;
     for (const char* t : kQb17Tests) if (hc == t) return true;
-    return hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbFull2Old ||
+    return hc == kQbBright || hc == kQbFull || hc == kQbFull2 || hc == kQbRetailFull || hc == kQbRetailBeforePS2 || hc == kQbFull2Old ||
            hc == kQbRetailFullOld || hc == kQbFull2V12 || hc == kQbRetailFullV12 || hc == kQbFull2V13 || hc == kQbRetailFullV13 ||
            hc == kQbFull2V14 || hc == kQbRetailFullV14 || hc == kQbFull2V141 || hc == kQbRetailFullV141 ||
            hc == kQbFull2V160 || hc == kQbRetailFullV160 || hc == kQbFull2V150 || hc == kQbRetailFullV150 || hc == kQbFull2V150t || hc == kQbRetailFullV150t || hc == kQbFull2V150t2 || hc == kQbRetailFullV150t2 || hc == kQbFull2V150t3 || hc == kQbRetailFullV150t3 || (!mk.empty() && hc == mk);

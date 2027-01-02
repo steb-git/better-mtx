@@ -105,7 +105,8 @@ struct Config {
     int speedBlur = 10;                     // [Camera] SpeedBlurAmount: 0 off .. 10 (= 1.5's Medium, the only look its menu had)
     int softShadows = 1;                    // [Camera] SoftShadows: 0 off, 1 soft, 2 softer (shadows.cpp)
     bool smoothEdges = true;                // [Display] SmoothEdges: FXAA on the 3D world (photo_fx.cpp)
-    bool realisticLighting = true;          // [Display] RealisticLighting (lighting.cpp)
+    enum class Lighting { Classic, Better, PS2 };
+    Lighting lighting = Lighting::Better;   // [Display] RealisticLighting: keep the original 0/1 values
     bool surfaceDetail = true;              // [Display] SurfaceDetail (surface.cpp)
     bool groundFog = true;                  // [Display] GroundFog (fog.cpp)
     bool sunRays = true;                    // [Display] SunRays (sun.cpp)

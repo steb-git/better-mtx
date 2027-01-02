@@ -143,6 +143,8 @@ IDirect3DTexture9* g_intz = nullptr;
 IDirect3DSurface9* g_intzSurf = nullptr;
 IDirect3DSurface9* g_gameDs = nullptr;   // the game's depth buffer while ours is bound
 IDirect3DTexture9* g_depth = nullptr;    // this frame's depth (PhotoFxDepthEnd), or null
+IDirect3DPixelShader9* g_psConsoleFog = nullptr;
+bool g_consoleFog = false;
 bool g_intzFail = false;
 unsigned g_frame = 0;
 
@@ -421,6 +423,8 @@ bool PhotoFxParams::any() const {
 }
 
 void PhotoFxDepthBegin(IDirect3DDevice9* d) {
+    // MTX disables fog for the HUD at 0x59CCFA, before our world-end hook.
+    g_consoleFog = g_cfg.lighting == Config::Lighting::PS2 && *(const uint8_t*)0x73E230 && !GameCloseUpMenu() && !GameInPaddock();
     g_depth = nullptr;
     g_dustUsed = g_litUsed = false;
     if (!d) return;
@@ -501,11 +505,48 @@ void PhotoFxParticlesEnd(IDirect3DDevice9* d) {
     Rel(g_dustRt);
 }
 
+namespace {
+bool StateBlock(IDirect3DDevice9* d);
+
+void ConsoleFog(IDirect3DDevice9* d) {
+    const DWORD rgba = *(const DWORD*)0x65ED7C;
+    const float gain = std::clamp((rgba >> 24) / 128.f, 0.003f, 0.997f);
+    // SLUS-20399 0x18C748 scales the projection's w by the gain, and VU1 0x15F compares that w with the script's distance:
+    // visibility = 1 - gain + distance / z, so the fog begins at distance / gain.
+    const float start = *(const float*)0x65ED60 / gain;
+    float n, f;
+    if (!(start > 0) || !CameraClip(n, f) || !StateBlock(d)) return;
+    static DWORD told = 0;
+    if (g_test.on && GetTickCount() - told > 5000) { told = GetTickCount(); Log("console fog: start %.1f, colour %08lX, clip %.1f to %.0f", start, rgba, n, f); }
+    if (!g_psConsoleFog && FAILED(d->CreatePixelShader(kPsConsoleFog, &g_psConsoleFog))) return;
+    D3DVIEWPORT9 vp;
+    if (FAILED(d->GetViewport(&vp)) || !vp.Width || !vp.Height) return;
+
+    const float c[2][4] = {{(rgba & 255) / 255.f, ((rgba >> 8) & 255) / 255.f, ((rgba >> 16) & 255) / 255.f,
+                            gain},
+                           {start / f, start * (f - n) / (n * f), 0, 0}};
+    SbCapture(g_rideSb);
+    BaseStates(d);
+    Sampler(d, 0, g_depth, false);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+    d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    d->SetPixelShaderConstantF(0, c[0], 2);
+    const RECT full = {0, 0, (LONG)vp.Width, (LONG)vp.Height};
+    PassPart(d, vp.Width, vp.Height, full, g_psConsoleFog);
+    SbApply(g_rideSb);
+}
+}  // namespace
+
 IDirect3DTexture9* PhotoFxDepthEnd(IDirect3DDevice9* d) {
     if (!g_gameDs) return g_depth = nullptr;
     d->SetDepthStencilSurface(g_gameDs);
     Rel(g_gameDs);
-    return g_depth = g_intz;
+    g_depth = g_intz;
+    if (g_consoleFog && !*(volatile uint8_t*)0x7656E4) ConsoleFog(d);
+    return g_depth;
 }
 
 void PhotoFxRelease() {
@@ -521,6 +562,7 @@ void PhotoFxRelease() {
     for (Probe& p : g_probes) { p.rt.Release(); Rel(p.sys); p.age = -1; }
     Rel(g_psWaterMirror); g_mirror[0].Release(); g_mirror[1].Release(); Rel(g_vsWater); Rel(g_vsTrack); Rel(g_psWater); Rel(g_psTrack); Rel(g_psWake); Rel(g_psHaze); for (auto& q : g_psAir) Rel(q); Rel(g_psHazeAir); Rel(g_psAirSoft); Rel(g_psArena); Rel(g_psLampMask); Rel(g_psGlowAdd); Rel(g_vsLamp); Rel(g_psLamp); Rel(g_vsRain); Rel(g_psRain); g_rainSrc.Release(); Rel(g_psDepthProbe); Rel(g_psLens); Rel(g_psSpeck); Rel(g_psAo); Rel(g_psAoBlur); Rel(g_psAoDepth); g_aoZ.Release(); Rel(g_psRelightAo); Rel(g_psDapple); Rel(g_psSunlit); Rel(g_psSunFirst); Rel(g_psSunEdge); Rel(g_psSunlitAll); Rel(g_psSunRider); g_small.Release(); for (auto& q : g_sunFirst) q.Release(); SunMapRelease(); Rel(g_gaps); Rel(g_leaves); g_ao[0].Release(); g_ao[1].Release(); Rel(g_trackDecl); Rel(g_wave); WaterRelease();
     Rel(g_psRayMask); Rel(g_psRayBlur); Rel(g_psRayAdd); Rel(g_psSunProbe);
+    Rel(g_psConsoleFog);
     LightingRelease(); DirtRelease(); SunRelease(); RutsRelease();
     Rel(g_sys);
     Rel(g_vs); Rel(g_psDown); Rel(g_psBlur); Rel(g_psFinal); Rel(g_psAccum); Rel(g_psRadial); Rel(g_psPan); Rel(g_psLogo); Rel(g_decl);

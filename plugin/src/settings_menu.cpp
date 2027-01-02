@@ -135,7 +135,7 @@ Opt g_opts[] = {
     {"soft_shadows", 2, [] { return g_edit.softShadows > 0 ? 1 : 0; },
      [](int v) { g_edit.softShadows = v ? (g_edit.softShadows > 0 ? g_edit.softShadows : 1) : 0; }},
     {"smooth_edges", 2, [] { return g_edit.smoothEdges ? 1 : 0; }, [](int v) { g_edit.smoothEdges = v != 0; }},
-    {"real_lighting", 2, [] { return g_edit.realisticLighting ? 1 : 0; }, [](int v) { g_edit.realisticLighting = v != 0; }},
+    {"real_lighting", 3, [] { return (int)g_edit.lighting; }, [](int v) { g_edit.lighting = (Config::Lighting)v; }},
     {"surface_detail", 2, [] { return g_edit.surfaceDetail ? 1 : 0; }, [](int v) { g_edit.surfaceDetail = v != 0; }},
     {"sun_rays", 2, [] { return g_edit.sunRays ? 1 : 0; }, [](int v) { g_edit.sunRays = v != 0; }},
     {"ground_fog", 2, [] { return g_edit.groundFog ? 1 : 0; }, [](int v) { g_edit.groundFog = v != 0; }},
@@ -196,7 +196,7 @@ static void LookNow() {
     const Config& e = g_edit;
     Config& c = g_cfg;
     auto set = [](auto& dst, const auto& src) { if (dst != src) { dst = src; g_lookChanged = true; } };
-    set(c.realisticLighting, e.realisticLighting); set(c.surfaceDetail, e.surfaceDetail); set(c.sunRays, e.sunRays); set(c.groundFog, e.groundFog);
+    set(c.lighting, e.lighting); set(c.surfaceDetail, e.surfaceDetail); set(c.sunRays, e.sunRays); set(c.groundFog, e.groundFog);
     set(c.extraDirt, e.extraDirt); set(c.vignette, e.vignette); set(c.softShadows, e.softShadows); set(c.smoothEdges, e.smoothEdges);
     set(c.contrast, e.contrast); set(c.sharpening, e.sharpening); set(c.frameRate, e.frameRate); set(c.speedBlur, e.speedBlur); set(c.fovOffset, e.fovOffset);
 }
@@ -376,7 +376,7 @@ bool __cdecl MTXE_ApplySettings(void* /*params*/, void* /*script*/) {
     set(c.speedBlur, e.speedBlur);   // read live by ride_blur.cpp
     set(c.softShadows, e.softShadows);   // read live by shadows.cpp
     set(c.smoothEdges, e.smoothEdges);   // read live by photo_fx.cpp
-    set(c.realisticLighting, e.realisticLighting);   // read live by lighting.cpp
+    set(c.lighting, e.lighting);
     set(c.surfaceDetail, e.surfaceDetail);   // read live by surface.cpp
     set(c.sunRays, e.sunRays);           // read live by sun.cpp
     set(c.groundFog, e.groundFog);       // read live by fog.cpp
